@@ -71,6 +71,7 @@ function doGet(e) {
       mediaRecommendations: parseMediaList_(gemini.Study_Media_Recommendations || gemini.Cadence_O_Reilly_Media),
       managedCourses: managedCourses,
       shortPrimers: shortPrimers,
+      newsDigest: parseNewsDigest_(gemini),
       habits: habits,
       serverTime: new Date().toISOString(),
     });
@@ -247,6 +248,7 @@ function readSprintLessons_(ss) {
   const headers = rows[0];
   const colCode = Math.max(0, findCol_(headers, ['lesson_code', 'code', 'lesson', 'id']));
   const colTitle = findCol_(headers, ['title', 'topic', 'chapter', 'lesson_title']);
+  const colMaterial = findCol_(headers, ['study_material', 'study material', 'theory', 'guide', 'notes']);
   const colStatus = findCol_(headers, ['status', 'state']);
   const colAudio = findCol_(headers, ['audio_done', 'audio', 'listened']);
   const colQuiz = findCol_(headers, ['quiz_questions', 'quiz questions', 'questions']);
@@ -292,6 +294,7 @@ function readSprintLessons_(ss) {
       rowIndex: i + 1,
       code: code,
       title: colTitle >= 0 ? String(r[colTitle] || code) : code,
+      studyMaterial: colMaterial >= 0 ? String(r[colMaterial] || '').trim() : '',
       status: colStatus >= 0 ? String(r[colStatus] || 'Pending') : 'Pending',
       audio_done: colAudio >= 0 ? toBool_(r[colAudio]) : false,
       sticking_point: stickingTag,
@@ -382,6 +385,7 @@ function writeSprintAttempt_(ss, info) {
 
   const headers = sheet.getDataRange().getValues()[0];
   const colStatus = findCol_(headers, ['status', 'state']);
+  const colMaterial = findCol_(headers, ['study_material', 'study material', 'theory', 'guide', 'notes']);
   const colAudio = findCol_(headers, ['audio_done', 'audio', 'listened']);
   const colFeedback = findCol_(headers, ['last_attempt_feedback_and_next_review', 'feedback', 'next_review']);
   const colSticking = findCol_(headers, ['sticking_point', 'sticking point']);
@@ -402,6 +406,7 @@ function writeSprintAttempt_(ss, info) {
     if (colStatus >= 0) sheet.getRange(info.rowIndex, colStatus + 1).setValue(info.passed ? 'Passed' : 'STICKING_POINT');
     if (colFeedback >= 0) sheet.getRange(info.rowIndex, colFeedback + 1).setValue(feedbackSummary);
     if (colSticking >= 0 && info.passed) sheet.getRange(info.rowIndex, colSticking + 1).setValue('');
+    if (colMaterial >= 0 && info.passed) sheet.getRange(info.rowIndex, colMaterial + 1).setValue('');
   }
 
   // Append permanent MISSED_BANK: rows for any item scoring < 1.0
@@ -426,9 +431,11 @@ function writePrimerAttempt_(ss, info) {
   if (!sheet || info.rowIndex < 2) return { missedAdded: 0 };
   const headers = sheet.getDataRange().getValues()[0];
   const colStatus = findCol_(headers, ['status', 'state']);
+  const colMaterial = findCol_(headers, ['study_material', 'study material', 'theory', 'guide']);
   const colFeedback = findCol_(headers, ['last_attempt_feedback_and_next_review', 'feedback', 'next_review']);
 
   if (colStatus >= 0) sheet.getRange(info.rowIndex, colStatus + 1).setValue(info.passed ? 'Passed' : 'RETRY');
+  if (colMaterial >= 0 && info.passed) sheet.getRange(info.rowIndex, colMaterial + 1).setValue('');
   if (colFeedback >= 0) {
     sheet.getRange(info.rowIndex, colFeedback + 1).setValue(
       info.todayIso + ' | Score: ' + info.scorePct + '% | ' + (info.passed ? 'PASSED' : 'RETRY')
@@ -522,6 +529,23 @@ function parseMediaList_(raw) {
   return [];
 }
 
+function parseNewsDigest_(gemini) {
+  const raw = gemini.Tech_News_Digest || gemini.Cadence_Tech_News_Pulse || gemini.Pillar_News_Progress || '';
+  const s = String(raw).trim();
+  if (!s) return [];
+  try {
+    const parsed = JSON.parse(s);
+    if (Array.isArray(parsed)) return parsed;
+  } catch (_) {}
+  return [{
+    id: 'news-1',
+    code: '[N-Pulse]',
+    title: 'Tech News Pulse',
+    body: s,
+    url: '',
+  }];
+}
+
 function readShortPrimers_(ss, gemini) {
   const sheet = getAllowedSheet_(ss, ALLOWED_TABS.SHORT_PRIMERS);
   let lesson = null;
@@ -537,6 +561,7 @@ function readShortPrimers_(ss, gemini) {
       const colQuiz = findCol_(headers, ['quiz_questions', 'quiz questions', 'questions']);
       const colAnswerKey = findCol_(headers, ['answer_key', 'answer keys', 'rubric', 'answers']);
       const colSummary = findCol_(headers, ['summary', 'primer_summary', 'notes']);
+      const colMaterial = findCol_(headers, ['study_material', 'study material', 'theory', 'guide']);
 
       for (let i = 1; i < rows.length; i++) {
         const r = rows[i];
@@ -550,6 +575,7 @@ function readShortPrimers_(ss, gemini) {
           code: code,
           title: colTitle >= 0 ? String(r[colTitle] || code) : code,
           summary: colSummary >= 0 ? String(r[colSummary] || '') : '',
+          studyMaterial: colMaterial >= 0 ? String(r[colMaterial] || '').trim() : '',
           status: colStatus >= 0 ? String(r[colStatus] || 'Pending') : 'Pending',
         };
         const rawQuiz = colQuiz >= 0 ? String(r[colQuiz] || '') : '';

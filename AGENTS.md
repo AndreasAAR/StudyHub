@@ -14,4 +14,5 @@ Zero-cost, mobile-first PWA ("Study Hub") for daily personal study sessions (con
 ## Conventions
 - Keep v1 minimal: `Code.gs` (Apps Script bridge) + `index.html` (single-file PWA with no build step).
 - `doPost` requests must use `Content-Type: text/plain;charset=utf-8` to avoid CORS preflight `OPTIONS` failures on Google Apps Script.
+- **Gemini Routine Coordination:** Whenever Sheet schemas, columns, or `Study_Material` formats change, proactively provide a copy-pasteable prompt for the user to send to their Gemini Routine. Store `Study_Material` only on active/pending lessons and auto-clear it on `Passed` to prevent Sheet bloat.
 - Keep `docs/CODEMAP.md` and `docs/roadmap.md` in sync whenever files or scope change.

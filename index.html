@@ -275,7 +275,7 @@
 
     .tab-bar {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(3, 1fr);
       gap: 6px;
       background: var(--surface);
       border: 1px solid var(--border);
@@ -313,6 +313,22 @@
     .media-item:active { transform: scale(0.99); }
     .media-title { font-size: 14px; font-weight: 600; }
     .media-sub { font-size: 12px; color: var(--muted); }
+    .yt-frame {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border: 0;
+      border-radius: 10px;
+      margin-top: 8px;
+      background: #000;
+    }
+    .mermaid-wrap {
+      margin-top: 10px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      overflow-x: auto;
+    }
 
     .modal-backdrop {
       position: fixed;
@@ -389,10 +405,11 @@
       <button class="icon-btn hidden" id="bannerActionBtn" type="button"></button>
     </div>
 
-    <!-- Mode Switcher (Core Study vs Short Primers) -->
+    <!-- Mode Switcher (Core Study vs Short Primers vs Tech News) -->
     <nav class="tab-bar" id="modeTabBar" aria-label="Study Mode">
       <button class="tab-btn active" id="tabCoreBtn" type="button">Core Study</button>
       <button class="tab-btn" id="tabPrimerBtn" type="button">Short Primers</button>
+      <button class="tab-btn" id="tabNewsBtn" type="button">Tech News</button>
     </nav>
 
     <!-- Main Stage -->
@@ -424,6 +441,14 @@
           Start Lesson Quiz
         </button>
 
+        <div class="hidden" id="coreTheorySection" style="border-top:1px solid var(--border);padding-top:14px;display:flex;flex-direction:column;gap:8px;">
+          <div class="meta-row" style="justify-content:space-between;">
+            <span class="metric-label">Lesson Theory / Study Guide</span>
+            <button class="icon-btn" id="toggleCoreTheoryBtn" type="button">Read Theory</button>
+          </div>
+          <div class="rubric-box hidden" id="coreTheoryBody" style="white-space:pre-wrap;"></div>
+        </div>
+
         <div class="hidden" id="coreMediaSection" style="border-top:1px solid var(--border);padding-top:14px;display:flex;flex-direction:column;gap:8px;">
           <span class="metric-label">Easy Study · Video &amp; Podcast Picks</span>
           <div id="coreMediaList" style="display:flex;flex-direction:column;gap:8px;"></div>
@@ -449,10 +474,29 @@
           Start Primer Quiz
         </button>
 
+        <div class="hidden" id="primerTheorySection" style="border-top:1px solid var(--border);padding-top:14px;display:flex;flex-direction:column;gap:8px;">
+          <div class="meta-row" style="justify-content:space-between;">
+            <span class="metric-label">Primer Theory &amp; Principles</span>
+            <button class="icon-btn" id="togglePrimerTheoryBtn" type="button">Read Theory</button>
+          </div>
+          <div class="rubric-box hidden" id="primerTheoryBody" style="white-space:pre-wrap;"></div>
+        </div>
+
         <div class="hidden" id="primerMediaSection" style="border-top:1px solid var(--border);padding-top:14px;display:flex;flex-direction:column;gap:8px;">
           <span class="metric-label">Primer Watch &amp; Listen</span>
           <div id="primerMediaList" style="display:flex;flex-direction:column;gap:8px;"></div>
         </div>
+      </section>
+
+      <!-- Tech News View -->
+      <section class="card hidden" id="newsView">
+        <div class="meta-row">
+          <span class="pill accent">[N-Pulse]</span>
+          <span class="pill">Tech News Digest</span>
+        </div>
+        <h1 class="chapter-heading">Tech News &amp; Industry Pulse</h1>
+        <p class="muted-text" id="newsEmptyMsg">No news items loaded yet.</p>
+        <div id="newsList" style="display:flex;flex-direction:column;gap:12px;"></div>
       </section>
 
       <!-- One-Card-Per-Screen Quiz -->
@@ -526,6 +570,7 @@
         SESSION_CACHE: 'studyhub_session_cache',
         DRAFT_STATE: 'studyhub_draft_state',
         SYNC_QUEUE: 'studyhub_sync_queue',
+        NEWS_READ: 'studyhub_news_read',
       };
 
       const DEMO_DATA = {
@@ -545,12 +590,31 @@
           { course: 'Building Agentic RAG with LlamaIndex', provider: 'DeepLearning.AI', nextChunk: '[DLAI-1.2]', url: 'https://learn.deeplearning.ai/', status: 'In Progress' },
           { course: 'Evaluating AI Agents', provider: 'DeepLearning.AI', nextChunk: '[DLAI-2.1]', url: 'https://learn.deeplearning.ai/', status: 'Ongoing' },
         ],
+        newsDigest: [
+          {
+            id: 'n1',
+            code: '[N-D.1]',
+            title: 'Structured Outputs & Tool-Use Reliability Benchmarks',
+            date: '2026-12-18',
+            body: 'Key takeaway: Strict JSON-schema constrained decoding eliminates malformed tool calls in production agents, shifting bottlenecks from syntax parsing to semantic parameter accuracy and latency.',
+            url: 'https://news.ycombinator.com/',
+          },
+          {
+            id: 'n2',
+            code: '[N-D.2]',
+            title: 'Open Table Formats & Zero-Copy Lakehouse Engines',
+            date: '2026-12-16',
+            body: 'Key takeaway: Arrow-native query engines paired with Iceberg/Delta metadata catalogs cut small-file scan overhead on object storage without duplicating ETL clusters.',
+            url: 'https://news.ycombinator.com/',
+          },
+        ],
         shortPrimers: {
           lesson: {
             rowIndex: 2,
             code: '[Primer-1]',
             title: 'Idempotent Data Pipelines & TaskFlow Patterns',
             summary: 'Core principles for deterministic DAG runs, backfill safety, and lakehouse partitioning.',
+            studyMaterial: 'Core Principles:\n1. Idempotency: re-running a task for the same logical date yields the exact same target partition.\n2. Lightweight DAGs: avoid DB/API calls at top-level parse time; pass small URIs/metadata via XCom.\n3. Partition Overwrite vs. MERGE INTO: overwrite full logical slices; use MERGE INTO for sparse late-arriving updates.',
           },
           quizQuestions: [
             {
@@ -629,6 +693,7 @@
           rowIndex: 2,
           code: '[B-Ch.3]',
           title: 'Evaluation Methodology & Benchmarks',
+          studyMaterial: 'Key Mental Models:\n1. Perplexity depends on token granularity — never compare raw perplexity across models with different tokenizers.\n2. Benchmark contamination breaks static trivia evals; prefer private holdouts and functional task outcomes.\n3. Exact Eval (unit tests) vs. AI-as-a-Judge: deterministic & cheap vs. nuanced & calibration-heavy (watch position, verbosity, and self-preference bias).',
           status: 'Pending',
           audio_done: false,
           isDayB: false,
@@ -729,16 +794,26 @@
         modeTabBar: document.getElementById('modeTabBar'),
         tabCoreBtn: document.getElementById('tabCoreBtn'),
         tabPrimerBtn: document.getElementById('tabPrimerBtn'),
+        tabNewsBtn: document.getElementById('tabNewsBtn'),
         chapterView: document.getElementById('chapterView'),
         primerView: document.getElementById('primerView'),
+        newsView: document.getElementById('newsView'),
+        newsEmptyMsg: document.getElementById('newsEmptyMsg'),
+        newsList: document.getElementById('newsList'),
         primerCodePill: document.getElementById('primerCodePill'),
         primerHeading: document.getElementById('primerHeading'),
         primerSummary: document.getElementById('primerSummary'),
         startPrimerQuizBtn: document.getElementById('startPrimerQuizBtn'),
         coreMediaSection: document.getElementById('coreMediaSection'),
         coreMediaList: document.getElementById('coreMediaList'),
+        coreTheorySection: document.getElementById('coreTheorySection'),
+        toggleCoreTheoryBtn: document.getElementById('toggleCoreTheoryBtn'),
+        coreTheoryBody: document.getElementById('coreTheoryBody'),
         managedCoursesSection: document.getElementById('managedCoursesSection'),
         managedCoursesList: document.getElementById('managedCoursesList'),
+        primerTheorySection: document.getElementById('primerTheorySection'),
+        togglePrimerTheoryBtn: document.getElementById('togglePrimerTheoryBtn'),
+        primerTheoryBody: document.getElementById('primerTheoryBody'),
         primerMediaSection: document.getElementById('primerMediaSection'),
         primerMediaList: document.getElementById('primerMediaList'),
         lessonCodePill: document.getElementById('lessonCodePill'),
@@ -1013,6 +1088,7 @@
         renderHeader();
         renderChapterCard();
         renderPrimerCard();
+        renderNewsView();
         updateQueueBadge();
       }
 
@@ -1062,8 +1138,79 @@
         el.startQuizBtn.disabled = qCount === 0;
         el.startQuizBtn.textContent = qCount > 0 ? ('Start Lesson Quiz (' + qCount + ')') : 'No Questions Loaded';
 
+        renderTheoryDrawer(el.coreTheorySection, el.coreTheoryBody, el.toggleCoreTheoryBtn, lesson && lesson.studyMaterial);
         renderMediaList(el.coreMediaList, el.coreMediaSection, d.mediaRecommendations);
         renderManagedCourses(d.managedCourses);
+      }
+
+      let mermaidLoader = null;
+      function loadMermaid() {
+        if (window.mermaid) return Promise.resolve(window.mermaid);
+        if (mermaidLoader) return mermaidLoader;
+        mermaidLoader = new Promise(function (resolve, reject) {
+          const s = document.createElement('script');
+          s.src = 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js';
+          s.onload = function () {
+            window.mermaid.initialize({ startOnLoad: false, theme: 'dark' });
+            resolve(window.mermaid);
+          };
+          s.onerror = reject;
+          document.head.appendChild(s);
+        });
+        return mermaidLoader;
+      }
+
+      function renderTheoryDrawer(sectionEl, bodyEl, btnEl, text) {
+        const clean = String(text || '').trim();
+        if (!clean) {
+          sectionEl.classList.add('hidden');
+          return;
+        }
+        sectionEl.classList.remove('hidden');
+        bodyEl.innerHTML = '';
+
+        const mermaidRegex = /```mermaid\s*([\s\S]*?)```/g;
+        let lastIdx = 0;
+        let match;
+        const diagrams = [];
+
+        while ((match = mermaidRegex.exec(clean)) !== null) {
+          const before = clean.slice(lastIdx, match.index).trim();
+          if (before) {
+            const p = document.createElement('div');
+            p.textContent = before;
+            bodyEl.appendChild(p);
+          }
+          const wrap = document.createElement('div');
+          wrap.className = 'mermaid-wrap';
+          const diag = document.createElement('div');
+          diag.textContent = match[1].trim();
+          wrap.appendChild(diag);
+          bodyEl.appendChild(wrap);
+          diagrams.push(diag);
+          lastIdx = match.index + match[0].length;
+        }
+
+        const tail = clean.slice(lastIdx).trim();
+        if (tail) {
+          const p = document.createElement('div');
+          p.textContent = tail;
+          bodyEl.appendChild(p);
+        }
+
+        if (diagrams.length > 0) {
+          loadMermaid().then(function (m) {
+            diagrams.forEach(function (node, idx) {
+              const id = 'mmd-' + Date.now() + '-' + idx;
+              m.render(id, node.textContent).then(function (res) {
+                node.innerHTML = res.svg;
+              }).catch(function () {});
+            });
+          }).catch(function () {});
+        }
+
+        bodyEl.classList.add('hidden');
+        btnEl.textContent = 'Read Theory';
       }
 
       function renderManagedCourses(courses) {
@@ -1118,7 +1265,13 @@
         el.startPrimerQuizBtn.disabled = qList.length === 0;
         el.startPrimerQuizBtn.textContent = qList.length > 0 ? ('Start Primer Quiz (' + qList.length + ')') : 'No Primer Questions';
 
+        renderTheoryDrawer(el.primerTheorySection, el.primerTheoryBody, el.togglePrimerTheoryBtn, lesson && lesson.studyMaterial);
         renderMediaList(el.primerMediaList, el.primerMediaSection, sp.mediaRecommendations);
+      }
+
+      function extractYoutubeId(url) {
+        const m = String(url || '').match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/);
+        return m ? m[1] : '';
       }
 
       function renderMediaList(listEl, sectionEl, items) {
@@ -1129,11 +1282,16 @@
         }
         sectionEl.classList.remove('hidden');
         items.forEach(function (item) {
-          const a = document.createElement('a');
-          a.className = 'media-item';
-          a.href = item.url || '#';
-          a.target = '_blank';
-          a.rel = 'noopener noreferrer';
+          const ytId = extractYoutubeId(item.url);
+          const wrapper = document.createElement('div');
+
+          const row = document.createElement(ytId ? 'div' : 'a');
+          row.className = 'media-item';
+          if (!ytId) {
+            row.href = item.url || '#';
+            row.target = '_blank';
+            row.rel = 'noopener noreferrer';
+          }
 
           const left = document.createElement('div');
           const title = document.createElement('div');
@@ -1145,14 +1303,122 @@
           sub.textContent = item.duration ? (kindLabel + ' · ' + item.duration) : kindLabel;
           left.appendChild(title);
           left.appendChild(sub);
+          row.appendChild(left);
 
-          const badge = document.createElement('span');
-          badge.className = 'pill accent';
-          badge.textContent = 'Open ↗';
+          if (ytId) {
+            const watchBtn = document.createElement('button');
+            watchBtn.type = 'button';
+            watchBtn.className = 'icon-btn';
+            watchBtn.textContent = '▶ Watch';
+            let iframe = null;
+            watchBtn.addEventListener('click', function () {
+              if (!iframe) {
+                iframe = document.createElement('iframe');
+                iframe.className = 'yt-frame';
+                iframe.src = 'https://www.youtube-nocookie.com/embed/' + ytId;
+                iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+                iframe.allowFullscreen = true;
+                wrapper.appendChild(iframe);
+                watchBtn.textContent = 'Hide';
+              } else {
+                const hidden = iframe.classList.toggle('hidden');
+                watchBtn.textContent = hidden ? '▶ Watch' : 'Hide';
+              }
+            });
+            row.appendChild(watchBtn);
+          } else {
+            const badge = document.createElement('span');
+            badge.className = 'pill accent';
+            badge.textContent = 'Open ↗';
+            row.appendChild(badge);
+          }
 
-          a.appendChild(left);
-          a.appendChild(badge);
-          listEl.appendChild(a);
+          wrapper.appendChild(row);
+          listEl.appendChild(wrapper);
+        });
+      }
+
+      function renderNewsView() {
+        const items = Array.isArray(state.data.newsDigest) ? state.data.newsDigest : [];
+        el.newsList.innerHTML = '';
+        if (items.length === 0) {
+          el.newsEmptyMsg.classList.remove('hidden');
+          return;
+        }
+        el.newsEmptyMsg.classList.add('hidden');
+        const readMap = readJsonStorage(STORAGE_KEYS.NEWS_READ, {});
+
+        items.forEach(function (item, idx) {
+          const itemId = String(item.id || item.code || ('news-' + idx));
+          const card = document.createElement('div');
+          card.className = 'rubric-box';
+          card.style.display = 'flex';
+          card.style.flexDirection = 'column';
+          card.style.gap = '8px';
+
+          const top = document.createElement('div');
+          top.className = 'meta-row';
+          top.style.justifyContent = 'space-between';
+          const codePill = document.createElement('span');
+          codePill.className = 'pill accent';
+          codePill.textContent = item.code || ('[N-' + (idx + 1) + ']');
+          top.appendChild(codePill);
+          if (item.date) {
+            const datePill = document.createElement('span');
+            datePill.className = 'pill';
+            datePill.textContent = item.date;
+            top.appendChild(datePill);
+          }
+          card.appendChild(top);
+
+          const title = document.createElement('div');
+          title.style.fontWeight = '700';
+          title.style.fontSize = '16px';
+          title.textContent = item.title || 'News Update';
+          card.appendChild(title);
+
+          if (item.body || item.summary) {
+            const body = document.createElement('div');
+            body.style.whiteSpace = 'pre-wrap';
+            body.style.fontSize = '14px';
+            body.textContent = item.body || item.summary;
+            card.appendChild(body);
+          }
+
+          const actions = document.createElement('div');
+          actions.className = 'meta-row';
+          actions.style.justifyContent = 'space-between';
+          actions.style.marginTop = '4px';
+
+          const readBtn = document.createElement('button');
+          readBtn.type = 'button';
+          readBtn.className = 'icon-btn';
+          const updateReadBtn = function () {
+            const isRead = Boolean(readMap[itemId]);
+            readBtn.textContent = isRead ? '✓ Read' : 'Mark Read';
+            card.style.opacity = isRead ? '0.68' : '1';
+          };
+          updateReadBtn();
+          readBtn.addEventListener('click', function () {
+            readMap[itemId] = !readMap[itemId];
+            writeJsonStorage(STORAGE_KEYS.NEWS_READ, readMap);
+            updateReadBtn();
+          });
+          actions.appendChild(readBtn);
+
+          if (item.url) {
+            const link = document.createElement('a');
+            link.className = 'pill accent';
+            link.style.textDecoration = 'none';
+            link.href = item.url;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.textContent = 'Source ↗';
+            actions.appendChild(link);
+          }
+
+          card.appendChild(actions);
+          el.newsList.appendChild(card);
         });
       }
 
@@ -1160,6 +1426,7 @@
         state.activeMode = mode;
         el.tabCoreBtn.classList.toggle('active', mode === 'core');
         el.tabPrimerBtn.classList.toggle('active', mode === 'primer');
+        el.tabNewsBtn.classList.toggle('active', mode === 'news');
         showView('home');
       }
 
@@ -1168,6 +1435,7 @@
         el.modeTabBar.classList.toggle('hidden', !isHome);
         el.chapterView.classList.toggle('hidden', !(isHome && state.activeMode === 'core'));
         el.primerView.classList.toggle('hidden', !(isHome && state.activeMode === 'primer'));
+        el.newsView.classList.toggle('hidden', !(isHome && state.activeMode === 'news'));
         el.quizView.classList.toggle('hidden', viewName !== 'quiz');
         el.summaryView.classList.toggle('hidden', viewName !== 'summary');
       }
@@ -1432,6 +1700,15 @@
 
       el.tabCoreBtn.addEventListener('click', function () { setMode('core'); });
       el.tabPrimerBtn.addEventListener('click', function () { setMode('primer'); });
+      el.tabNewsBtn.addEventListener('click', function () { setMode('news'); });
+      el.toggleCoreTheoryBtn.addEventListener('click', function () {
+        const isHidden = el.coreTheoryBody.classList.toggle('hidden');
+        el.toggleCoreTheoryBtn.textContent = isHidden ? 'Read Theory' : 'Hide Theory';
+      });
+      el.togglePrimerTheoryBtn.addEventListener('click', function () {
+        const isHidden = el.primerTheoryBody.classList.toggle('hidden');
+        el.togglePrimerTheoryBtn.textContent = isHidden ? 'Read Theory' : 'Hide Theory';
+      });
       el.startQuizBtn.addEventListener('click', startQuiz);
       el.startPrimerQuizBtn.addEventListener('click', startQuiz);
       el.checkAnswerBtn.addEventListener('click', gradeChoiceQuestion);

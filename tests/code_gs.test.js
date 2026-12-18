@@ -334,3 +334,47 @@ test('doGet returns active ongoing courses from Tech_Curriculum_Tracker', () => 
   assert.equal(res.managedCourses[0].course, 'Building Agentic RAG');
   assert.equal(res.managedCourses[0].nextChunk, '[DLAI-1.2]');
 });
+
+test('doGet returns Study_Material and doPost clears it when lesson passes', () => {
+  const sheets = defaultSheets();
+  sheets.Sprint_Lessons_Log._rows[0].push('Study_Material');
+  sheets.Sprint_Lessons_Log._rows[2].push('Key mental models for training data curation.');
+
+  const ctx = loadCodeGs(sheets);
+  const getRes = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(getRes.currentLesson.studyMaterial, 'Key mental models for training data curation.');
+
+  const postRes = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          lessonCode: '[B-Ch.2]',
+          rowIndex: 3,
+          isDayB: true,
+          audio_done: true,
+          scorePct: 100,
+          answers: [{ question_id: 'q2', score: 1 }],
+        }),
+      },
+    }).getContent()
+  );
+  assert.equal(postRes.passed, true);
+  assert.equal(sheets.Sprint_Lessons_Log._rows[2][8], '');
+});
+
+test('doGet returns Tech_News_Digest items from Gemini_Updated_Data', () => {
+  const sheets = defaultSheets();
+  sheets.Gemini_Updated_Data._rows.push([
+    'Tech_News_Digest',
+    JSON.stringify([
+      { id: 'n1', code: '[N-D.1]', title: 'Agent Evals', body: 'Summary', url: 'https://example.com/n1' },
+    ]),
+    '[Owner: Standard_Study]',
+  ]);
+
+  const ctx = loadCodeGs(sheets);
+  const res = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(res.newsDigest.length, 1);
+  assert.equal(res.newsDigest[0].code, '[N-D.1]');
+});
