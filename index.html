@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Study Hub" />
+  <meta name="theme-color" content="#0b1120" />
+  <title>Study Hub</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b1120'/%3E%3Cpath d='M18 20h28v4H18zm0 10h20v4H18zm0 10h28v4H18z' fill='%2338bdf8'/%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%230b1120'/%3E%3Cpath d='M48 62h84v12H48zm0 28h60v12H48zm0 28h84v12H48z' fill='%2338bdf8'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #263248;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-dark: #0284c7;
+      --success: #22c55e;
+      --success-bg: rgba(34, 197, 94, 0.14);
+      --danger: #ef4444;
+      --danger-bg: rgba(239, 68, 68, 0.14);
+      --warn: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.14);
+      --radius: 16px;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      line-height: 1.45;
+    }
+
+    .app {
+      max-width: 640px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      padding: calc(12px + var(--safe-top)) 16px calc(20px + var(--safe-bottom));
+      gap: 14px;
+    }
+
+    .header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .header-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .arc-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .header-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+    .icon-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .icon-btn:active { transform: scale(0.97); }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .metric {
+      background: var(--surface-2);
+      border-radius: 12px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .metric-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .metric-value { font-size: 17px; font-weight: 700; }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent-dark), var(--accent));
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+
+    .banner {
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .banner.warn { background: var(--warn-bg); border: 1px solid rgba(245, 158, 11, 0.35); color: #fde68a; }
+    .banner.info { background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.3); color: #bae6fd; }
+    .banner.success { background: var(--success-bg); border: 1px solid rgba(34, 197, 94, 0.35); color: #bbf7d0; }
+    .hidden { display: none !important; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .main-stage { flex: 1; display: flex; flex-direction: column; gap: 14px; }
+    .book-name { font-size: 13px; color: var(--muted); margin: 0; }
+    .chapter-heading { font-size: 21px; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
+
+    .meta-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    .pill {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .pill.accent { color: var(--accent); border-color: rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.1); }
+    .pill.warn { color: #fde68a; border-color: rgba(245, 158, 11, 0.35); background: var(--warn-bg); }
+    .pill.success { color: #bbf7d0; border-color: rgba(34, 197, 94, 0.35); background: var(--success-bg); }
+
+    .btn {
+      width: 100%;
+      border: none;
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-decoration: none;
+      transition: transform 0.1s ease, opacity 0.15s ease;
+    }
+    .btn:active { transform: scale(0.985); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #082f49; }
+    .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-success { background: var(--success); color: #052e16; }
+    .btn-danger { background: var(--danger); color: #450a0a; }
+
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px 14px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .checkbox-row input[type="checkbox"] {
+      width: 22px;
+      height: 22px;
+      accent-color: var(--accent);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .checkbox-label { font-size: 15px; font-weight: 600; }
+    .checkbox-sub { font-size: 12px; color: var(--muted); display: block; font-weight: 400; }
+
+    .question-prompt { font-size: 18px; font-weight: 600; margin: 0; line-height: 1.4; }
+    .options-list { display: flex; flex-direction: column; gap: 10px; }
+
+    .option-btn {
+      width: 100%;
+      text-align: left;
+      background: var(--surface-2);
+      border: 1.5px solid var(--border);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 14px;
+      font-size: 15px;
+      line-height: 1.35;
+      cursor: pointer;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .option-btn.selected { border-color: var(--accent); background: rgba(56, 189, 248, 0.12); }
+    .option-btn.correct { border-color: var(--success); background: var(--success-bg); }
+    .option-btn.wrong { border-color: var(--danger); background: var(--danger-bg); }
+
+    .option-indicator {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      border: 2px solid var(--muted);
+      flex-shrink: 0;
+      margin-top: 1px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .option-btn[data-type="single_select"] .option-indicator { border-radius: 50%; }
+    .option-btn.selected .option-indicator { border-color: var(--accent); background: var(--accent); color: #082f49; }
+    .option-btn.correct .option-indicator { border-color: var(--success); background: var(--success); color: #052e16; }
+    .option-btn.wrong .option-indicator { border-color: var(--danger); background: var(--danger); color: #450a0a; }
+
+    .rubric-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .feedback-box { border-radius: 12px; padding: 14px; font-size: 14px; line-height: 1.45; }
+    .feedback-box.correct { background: var(--success-bg); border: 1px solid rgba(34, 197, 94, 0.4); }
+    .feedback-box.wrong { background: var(--danger-bg); border: 1px solid rgba(239, 68, 68, 0.4); }
+    .feedback-title { font-weight: 700; margin-bottom: 4px; }
+
+    .summary-score { font-size: 38px; font-weight: 800; text-align: center; color: var(--accent); }
+    .muted-text { font-size: 13px; color: var(--muted); margin: 0; }
+
+    .tab-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 4px;
+    }
+    .tab-btn {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      font-weight: 600;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .media-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      text-decoration: none;
+      color: var(--text);
+    }
+    .media-item:active { transform: scale(0.99); }
+    .media-title { font-size: 14px; font-weight: 600; }
+    .media-sub { font-size: 12px; color: var(--muted); }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal {
+      width: 100%;
+      max-width: 480px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Progress Header -->
+    <header class="header">
+      <div class="header-top">
+        <div class="arc-title" id="arcTitle">Study Hub</div>
+        <div class="header-actions">
+          <button class="icon-btn hidden" id="syncQueueBtn" type="button">Sync (0)</button>
+          <button class="icon-btn" id="refreshBtn" type="button" title="Refresh">↻</button>
+          <button class="icon-btn" id="settingsBtn" type="button" title="Settings">⚙</button>
+        </div>
+      </div>
+
+      <div class="metrics">
+        <div class="metric">
+          <span class="metric-label">Arc %</span>
+          <span class="metric-value" id="metricArcPct">0%</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Missed Bank</span>
+          <span class="metric-value" id="metricMissed">0</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Sticking Pts</span>
+          <span class="metric-value" id="metricSticking">0/3</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Streak</span>
+          <span class="metric-value" id="metricStreak">0d</span>
+        </div>
+      </div>
+
+      <div class="progress-track" aria-label="Arc Completion">
+        <div class="progress-fill" id="arcProgressBar" style="width: 0%"></div>
+      </div>
+    </header>
+
+    <!-- Status Banner -->
+    <div class="banner info hidden" id="statusBanner">
+      <span id="statusBannerText"></span>
+      <button class="icon-btn hidden" id="bannerActionBtn" type="button"></button>
+    </div>
+
+    <!-- Mode Switcher (Core Study vs Short Primers) -->
+    <nav class="tab-bar" id="modeTabBar" aria-label="Study Mode">
+      <button class="tab-btn active" id="tabCoreBtn" type="button">Core Study</button>
+      <button class="tab-btn" id="tabPrimerBtn" type="button">Short Primers</button>
+    </nav>
+
+    <!-- Main Stage -->
+    <main class="main-stage">
+      <!-- Core Study View -->
+      <section class="card" id="chapterView">
+        <div class="meta-row">
+          <span class="pill accent" id="lessonCodePill">[B-Ch.1]</span>
+          <span class="pill" id="dayModePill">Day A · Forward</span>
+          <span class="pill hidden" id="mediaSlotPill"></span>
+        </div>
+
+        <p class="book-name" id="bookTitle">Loading...</p>
+        <h1 class="chapter-heading" id="chapterHeading">Lesson —</h1>
+
+        <a class="btn btn-secondary" id="notebookLmBtn" href="https://notebooklm.google.com/" target="_blank" rel="noopener noreferrer">
+          Open NotebookLM ↗
+        </a>
+
+        <label class="checkbox-row" for="audioDoneCheckbox">
+          <input type="checkbox" id="audioDoneCheckbox" />
+          <span>
+            <span class="checkbox-label" id="audioDoneLabel">Listened to Audio Overview</span>
+            <span class="checkbox-sub">Saved locally &amp; synced on Finish Session</span>
+          </span>
+        </label>
+
+        <button class="btn btn-primary" id="startQuizBtn" type="button">
+          Start Lesson Quiz
+        </button>
+
+        <div class="hidden" id="coreMediaSection" style="border-top:1px solid var(--border);padding-top:14px;display:flex;flex-direction:column;gap:8px;">
+          <span class="metric-label">Easy Study · Video &amp; Podcast Picks</span>
+          <div id="coreMediaList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+
+        <div class="hidden" id="managedCoursesSection" style="border-top:1px solid var(--border);padding-top:14px;display:flex;flex-direction:column;gap:8px;">
+          <span class="metric-label">Ongoing Courses (Easy Study)</span>
+          <div id="managedCoursesList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+      </section>
+
+      <!-- Short Primers View -->
+      <section class="card hidden" id="primerView">
+        <div class="meta-row">
+          <span class="pill accent" id="primerCodePill">[Primer]</span>
+          <span class="pill">Tooling &amp; Principles</span>
+        </div>
+
+        <h1 class="chapter-heading" id="primerHeading">Short Primer</h1>
+        <p class="muted-text" id="primerSummary"></p>
+
+        <button class="btn btn-primary" id="startPrimerQuizBtn" type="button">
+          Start Primer Quiz
+        </button>
+
+        <div class="hidden" id="primerMediaSection" style="border-top:1px solid var(--border);padding-top:14px;display:flex;flex-direction:column;gap:8px;">
+          <span class="metric-label">Primer Watch &amp; Listen</span>
+          <div id="primerMediaList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+      </section>
+
+      <!-- One-Card-Per-Screen Quiz -->
+      <section class="card hidden" id="quizView">
+        <div class="meta-row">
+          <span class="pill" id="quizCounter">Question 1 of 1</span>
+          <span class="pill accent" id="quizTypeBadge">Single Select</span>
+          <span class="pill hidden" id="quizTopicBadge"></span>
+        </div>
+
+        <h2 class="question-prompt" id="questionPrompt"></h2>
+
+        <div class="options-list" id="optionsList"></div>
+
+        <!-- Open-Ended Self-Graded Rubric Reveal -->
+        <div class="hidden" id="openEndedArea" style="display:flex;flex-direction:column;gap:12px;">
+          <button class="btn btn-secondary" id="revealRubricBtn" type="button">Reveal Reference Answer</button>
+          <div class="rubric-box hidden" id="rubricBox"></div>
+          <div class="btn-row hidden" id="selfGradeBtns">
+            <button class="btn btn-success" id="gotItBtn" type="button">Got it (1.0)</button>
+            <button class="btn btn-danger" id="missedItBtn" type="button">Missed it (0.0)</button>
+          </div>
+        </div>
+
+        <div class="feedback-box hidden" id="feedbackBox">
+          <div class="feedback-title" id="feedbackTitle"></div>
+          <div id="feedbackExplanation"></div>
+        </div>
+
+        <button class="btn btn-primary hidden" id="checkAnswerBtn" type="button">Check Answer</button>
+        <button class="btn btn-primary hidden" id="nextQuestionBtn" type="button">Next Question →</button>
+        <button class="btn btn-secondary" id="backToChapterBtn" type="button">← Back to Lesson</button>
+      </section>
+
+      <!-- Session Summary -->
+      <section class="card hidden" id="summaryView">
+        <div class="meta-row" style="justify-content:center;">
+          <span class="pill accent" id="passBadge">Pass threshold: 80%</span>
+        </div>
+        <div class="summary-score" id="summaryScore">0%</div>
+        <p class="muted-text" id="summaryDetails" style="text-align:center;"></p>
+        <button class="btn btn-success" id="finishSessionBtn" type="button">Finish Session &amp; Sync</button>
+        <button class="btn btn-secondary" id="retakeQuizBtn" type="button">Retake Quiz</button>
+      </section>
+    </main>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal">
+      <h2 style="margin:0;font-size:18px;">Apps Script Connection</h2>
+      <p class="muted-text">
+        Paste your deployed Google Apps Script Web App URL (<code>.../exec</code>) and your <code>STUDYHUB_TOKEN</code>. Stored only in this browser's <code>localStorage</code>.
+      </p>
+      <input class="input" id="apiUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+      <input class="input" id="apiTokenInput" type="password" placeholder="Access Token (STUDYHUB_TOKEN)" />
+      <div style="display:flex;gap:10px;">
+        <button class="btn btn-primary" id="saveSettingsBtn" type="button">Save &amp; Load</button>
+        <button class="btn btn-secondary" id="closeSettingsBtn" type="button">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEYS = {
+        API_URL: 'studyhub_api_url',
+        API_TOKEN: 'studyhub_api_token',
+        SESSION_CACHE: 'studyhub_session_cache',
+        DRAFT_STATE: 'studyhub_draft_state',
+        SYNC_QUEUE: 'studyhub_sync_queue',
+      };
+
+      const DEMO_DATA = {
+        ok: true,
+        demo: true,
+        activeArc: 'Book_Read_Arc',
+        activeBookPipeline: 'AI Engineering (Chip Huyen)',
+        progressPct: 21,
+        visualRotationIndex: '[V-1/5]',
+        mediaSlot: '[M-1/3]',
+        notebookUrl: 'https://notebooklm.google.com/',
+        mediaRecommendations: [
+          { kind: 'video', title: 'Evaluating LLM Systems in Practice', url: 'https://www.youtube.com/', duration: '18m' },
+          { kind: 'podcast', title: 'Latent Space: Evals & Benchmarks', url: 'https://open.spotify.com/', duration: '42m' },
+        ],
+        managedCourses: [
+          { course: 'Building Agentic RAG with LlamaIndex', provider: 'DeepLearning.AI', nextChunk: '[DLAI-1.2]', url: 'https://learn.deeplearning.ai/', status: 'In Progress' },
+          { course: 'Evaluating AI Agents', provider: 'DeepLearning.AI', nextChunk: '[DLAI-2.1]', url: 'https://learn.deeplearning.ai/', status: 'Ongoing' },
+        ],
+        shortPrimers: {
+          lesson: {
+            rowIndex: 2,
+            code: '[Primer-1]',
+            title: 'Idempotent Data Pipelines & TaskFlow Patterns',
+            summary: 'Core principles for deterministic DAG runs, backfill safety, and lakehouse partitioning.',
+          },
+          quizQuestions: [
+            {
+              id: 'p1',
+              type: 'single_select',
+              topic: 'Pipeline Principles',
+              prompt: 'What makes a daily batch pipeline task idempotent?',
+              options: [
+                { id: 'a', text: 'Re-running it for the same logical date produces the exact same target state without duplicates.' },
+                { id: 'b', text: 'It always appends new rows without checking existing partitions.' },
+                { id: 'c', text: 'It disables retries on transient network errors.' },
+                { id: 'd', text: 'It runs only once per week on a manual trigger.' },
+              ],
+              correct_ids: ['a'],
+              explanation: 'Idempotency guarantees safe retries and backfills by replacing or merging the partition for a logical date.',
+            },
+            {
+              id: 'p2',
+              type: 'multi_select',
+              topic: 'Orchestration',
+              prompt: 'Which practices improve DAG maintainability in modern Python orchestrators?',
+              options: [
+                { id: 'a', text: 'Keeping top-level DAG files lightweight (avoiding heavy DB queries at parse time)' },
+                { id: 'b', text: 'Passing small metadata/URIs via XCom rather than large raw DataFrames' },
+                { id: 'c', text: 'Using explicit logical execution dates instead of datetime.now()' },
+                { id: 'd', text: 'Hardcoding production credentials inside task functions' },
+              ],
+              correct_ids: ['a', 'b', 'c'],
+              explanation: 'Lightweight DAG parsing, small XComs, and logical dates ensure reliable scheduling and backfills.',
+            },
+            {
+              id: 'p3',
+              type: 'single_select',
+              topic: 'Lakehouse Storage',
+              prompt: 'Why do open table formats (like Delta Lake or Iceberg) maintain a transaction log alongside Parquet files?',
+              options: [
+                { id: 'a', text: 'To provide ACID snapshots, schema enforcement, and time-travel over object storage' },
+                { id: 'b', text: 'To convert Parquet files into unindexed CSVs at query time' },
+                { id: 'c', text: 'To eliminate the need for partitioning or clustering' },
+                { id: 'd', text: 'To store raw Python virtual environments in the bucket' },
+              ],
+              correct_ids: ['a'],
+              explanation: 'The metadata transaction log tracks valid file snapshots, enabling ACID writes and time-travel queries.',
+            },
+            {
+              id: 'p4',
+              type: 'multi_select',
+              topic: 'Data Quality',
+              prompt: 'Which checks belong in a Bronze-to-Silver transformation gate?',
+              options: [
+                { id: 'a', text: 'Schema & non-null contract validation on primary keys' },
+                { id: 'b', text: 'Deduplication by natural key + event timestamp' },
+                { id: 'c', text: 'Row-count / freshness anomaly bounds' },
+                { id: 'd', text: 'Silently dropping failed records without alerting' },
+              ],
+              correct_ids: ['a', 'b', 'c'],
+              explanation: 'Silver gates enforce schema contracts, deduplication, and freshness/volume checks with observable alerts.',
+            },
+            {
+              id: 'p5',
+              type: 'open_ended',
+              topic: 'Cold Recall',
+              prompt: 'When should you prefer partition overwrite (replaceWhere / dynamic partition) over MERGE INTO?',
+              rubric: 'Use partition overwrite when recomputing an entire logical slice (e.g., one day) because it is simpler and avoids expensive target-table scans/joins; use MERGE INTO when late-arriving updates/deletes span many historical partitions.',
+            },
+          ],
+          mediaRecommendations: [
+            { kind: 'video', title: 'Airflow TaskFlow API & Dynamic Mapping', url: 'https://www.youtube.com/', duration: '22m' },
+            { kind: 'podcast', title: 'Data Engineering Podcast: Lakehouse Patterns', url: 'https://open.spotify.com/', duration: '45m' },
+          ],
+        },
+        missedBank: { count: 2, items: [] },
+        stickingPoints: { count: 1, items: [] },
+        habits: { studyStreak: 4, duolingoStreak: 12, duolingoDoneToday: false },
+        currentLesson: {
+          rowIndex: 2,
+          code: '[B-Ch.3]',
+          title: 'Evaluation Methodology & Benchmarks',
+          status: 'Pending',
+          audio_done: false,
+          isDayB: false,
+        },
+        quizQuestions: [
+          {
+            id: 'q1',
+            type: 'single_select',
+            topic: 'Near-Miss MCQ',
+            prompt: 'Why can perplexity be misleading when comparing two foundation models with different tokenizers?',
+            options: [
+              { id: 'a', text: 'Perplexity depends on token granularity, so different vocabularies are not directly comparable.' },
+              { id: 'b', text: 'Perplexity only measures inference latency rather than token probability.' },
+              { id: 'c', text: 'Perplexity is undefined for autoregressive transformer models.' },
+              { id: 'd', text: 'Perplexity requires human preference labels on every token.' },
+            ],
+            correct_ids: ['a'],
+            explanation: 'Perplexity is exponentiated cross-entropy per token; changing tokenization changes the number of tokens per text.',
+          },
+          {
+            id: 'q2',
+            type: 'multi_select',
+            topic: 'Near-Miss MCQ',
+            prompt: 'Which practices help prevent benchmark contamination when evaluating foundation models?',
+            options: [
+              { id: 'a', text: 'Holding out private or freshly generated evaluation sets' },
+              { id: 'b', text: 'Checking n-gram / embedding overlap with pretraining corpora' },
+              { id: 'c', text: 'Evaluating on functional task outcomes rather than static trivia alone' },
+              { id: 'd', text: 'Increasing sampling temperature to 2.0 during benchmark runs' },
+            ],
+            correct_ids: ['a', 'b', 'c'],
+            explanation: 'Private holdouts, overlap detection, and task-based evals mitigate contamination; high temperature just adds noise.',
+          },
+          {
+            id: 'q3',
+            type: 'single_select',
+            topic: 'Evaluation Metrics',
+            prompt: 'Which evaluation approach best measures whether a RAG pipeline retrieves the right source passages before generation?',
+            options: [
+              { id: 'a', text: 'Recall@k / MRR on labeled relevant document chunks' },
+              { id: 'b', text: 'Output token-per-second throughput' },
+              { id: 'c', text: 'Total context window size of the generator model' },
+              { id: 'd', text: 'BLEU score between the user query and system prompt' },
+            ],
+            correct_ids: ['a'],
+            explanation: 'Retrieval quality is measured directly with ranking/retrieval metrics such as Recall@k, Precision@k, or Mean Reciprocal Rank (MRR).',
+          },
+          {
+            id: 'q4',
+            type: 'multi_select',
+            topic: 'AI-as-a-Judge',
+            prompt: 'Which biases must be mitigated when using an LLM-as-a-Judge for pairwise output comparison?',
+            options: [
+              { id: 'a', text: 'Position bias (favoring the first or second response)' },
+              { id: 'b', text: 'Verbosity bias (favoring longer answers regardless of accuracy)' },
+              { id: 'c', text: 'Self-preference bias (favoring outputs from the same model family)' },
+              { id: 'd', text: 'Gradient vanishing during inference-only API calls' },
+            ],
+            correct_ids: ['a', 'b', 'c'],
+            explanation: 'LLM judges exhibit position, verbosity, and self-preference biases; swapping order and calibrating against human labels helps control them.',
+          },
+          {
+            id: 'q5',
+            type: 'open_ended',
+            topic: 'Cold Recall',
+            prompt: 'Explain the core trade-off between Exact Evaluation (deterministic assertions/unit tests) and AI-as-a-Judge for open-ended outputs.',
+            rubric: 'Exact evals are fast, cheap, and deterministic but fail when valid outputs vary semantically. AI-as-a-Judge scales to nuanced criteria (helpfulness, tone) but introduces judge bias, non-determinism, and calibration cost.',
+          },
+        ],
+      };
+
+      const state = {
+        apiUrl: '',
+        apiToken: '',
+        activeMode: 'core',
+        data: null,
+        audioDone: false,
+        quizIndex: 0,
+        shuffledOptions: [],
+        selectedIds: new Set(),
+        gradedCurrent: false,
+        answers: [],
+      };
+
+      const el = {
+        arcTitle: document.getElementById('arcTitle'),
+        metricArcPct: document.getElementById('metricArcPct'),
+        metricMissed: document.getElementById('metricMissed'),
+        metricSticking: document.getElementById('metricSticking'),
+        metricStreak: document.getElementById('metricStreak'),
+        arcProgressBar: document.getElementById('arcProgressBar'),
+        statusBanner: document.getElementById('statusBanner'),
+        statusBannerText: document.getElementById('statusBannerText'),
+        bannerActionBtn: document.getElementById('bannerActionBtn'),
+        syncQueueBtn: document.getElementById('syncQueueBtn'),
+        refreshBtn: document.getElementById('refreshBtn'),
+        settingsBtn: document.getElementById('settingsBtn'),
+        modeTabBar: document.getElementById('modeTabBar'),
+        tabCoreBtn: document.getElementById('tabCoreBtn'),
+        tabPrimerBtn: document.getElementById('tabPrimerBtn'),
+        chapterView: document.getElementById('chapterView'),
+        primerView: document.getElementById('primerView'),
+        primerCodePill: document.getElementById('primerCodePill'),
+        primerHeading: document.getElementById('primerHeading'),
+        primerSummary: document.getElementById('primerSummary'),
+        startPrimerQuizBtn: document.getElementById('startPrimerQuizBtn'),
+        coreMediaSection: document.getElementById('coreMediaSection'),
+        coreMediaList: document.getElementById('coreMediaList'),
+        managedCoursesSection: document.getElementById('managedCoursesSection'),
+        managedCoursesList: document.getElementById('managedCoursesList'),
+        primerMediaSection: document.getElementById('primerMediaSection'),
+        primerMediaList: document.getElementById('primerMediaList'),
+        lessonCodePill: document.getElementById('lessonCodePill'),
+        dayModePill: document.getElementById('dayModePill'),
+        mediaSlotPill: document.getElementById('mediaSlotPill'),
+        bookTitle: document.getElementById('bookTitle'),
+        chapterHeading: document.getElementById('chapterHeading'),
+        notebookLmBtn: document.getElementById('notebookLmBtn'),
+        audioDoneCheckbox: document.getElementById('audioDoneCheckbox'),
+        audioDoneLabel: document.getElementById('audioDoneLabel'),
+        startQuizBtn: document.getElementById('startQuizBtn'),
+        quizView: document.getElementById('quizView'),
+        quizCounter: document.getElementById('quizCounter'),
+        quizTypeBadge: document.getElementById('quizTypeBadge'),
+        quizTopicBadge: document.getElementById('quizTopicBadge'),
+        questionPrompt: document.getElementById('questionPrompt'),
+        optionsList: document.getElementById('optionsList'),
+        openEndedArea: document.getElementById('openEndedArea'),
+        revealRubricBtn: document.getElementById('revealRubricBtn'),
+        rubricBox: document.getElementById('rubricBox'),
+        selfGradeBtns: document.getElementById('selfGradeBtns'),
+        gotItBtn: document.getElementById('gotItBtn'),
+        missedItBtn: document.getElementById('missedItBtn'),
+        feedbackBox: document.getElementById('feedbackBox'),
+        feedbackTitle: document.getElementById('feedbackTitle'),
+        feedbackExplanation: document.getElementById('feedbackExplanation'),
+        checkAnswerBtn: document.getElementById('checkAnswerBtn'),
+        nextQuestionBtn: document.getElementById('nextQuestionBtn'),
+        backToChapterBtn: document.getElementById('backToChapterBtn'),
+        summaryView: document.getElementById('summaryView'),
+        passBadge: document.getElementById('passBadge'),
+        summaryScore: document.getElementById('summaryScore'),
+        summaryDetails: document.getElementById('summaryDetails'),
+        finishSessionBtn: document.getElementById('finishSessionBtn'),
+        retakeQuizBtn: document.getElementById('retakeQuizBtn'),
+        settingsModal: document.getElementById('settingsModal'),
+        apiUrlInput: document.getElementById('apiUrlInput'),
+        apiTokenInput: document.getElementById('apiTokenInput'),
+        saveSettingsBtn: document.getElementById('saveSettingsBtn'),
+        closeSettingsBtn: document.getElementById('closeSettingsBtn'),
+      };
+
+      /* --------------------------- Utilities --------------------------- */
+
+      function shuffleArray(items) {
+        const arr = items.slice();
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = arr[i];
+          arr[i] = arr[j];
+          arr[j] = tmp;
+        }
+        return arr;
+      }
+
+      function setsEqual(a, b) {
+        if (a.size !== b.size) return false;
+        for (const item of a) {
+          if (!b.has(item)) return false;
+        }
+        return true;
+      }
+
+      function readJsonStorage(key, fallback) {
+        try {
+          const raw = localStorage.getItem(key);
+          return raw ? JSON.parse(raw) : fallback;
+        } catch (_) {
+          return fallback;
+        }
+      }
+
+      function writeJsonStorage(key, val) {
+        try {
+          localStorage.setItem(key, JSON.stringify(val));
+        } catch (_) {}
+      }
+
+      function todayKey() {
+        return new Date().toISOString().slice(0, 10);
+      }
+
+      function showBanner(text, variant, actionLabel, actionFn) {
+        el.statusBanner.className = 'banner ' + (variant || 'info');
+        el.statusBannerText.textContent = text;
+        if (actionLabel && actionFn) {
+          el.bannerActionBtn.textContent = actionLabel;
+          el.bannerActionBtn.classList.remove('hidden');
+          el.bannerActionBtn.onclick = actionFn;
+        } else {
+          el.bannerActionBtn.classList.add('hidden');
+          el.bannerActionBtn.onclick = null;
+        }
+      }
+
+      function hideBanner() {
+        el.statusBanner.classList.add('hidden');
+      }
+
+      /* --------------------------- Sync Queue -------------------------- */
+
+      function getQueue() {
+        return readJsonStorage(STORAGE_KEYS.SYNC_QUEUE, []);
+      }
+
+      function updateQueueBadge() {
+        const q = getQueue();
+        if (q.length > 0) {
+          el.syncQueueBtn.textContent = 'Sync (' + q.length + ')';
+          el.syncQueueBtn.classList.remove('hidden');
+        } else {
+          el.syncQueueBtn.classList.add('hidden');
+        }
+      }
+
+      async function postToAppsScript(payload) {
+        if (!state.apiUrl) return { ok: true, demo: true };
+        const body = Object.assign({}, payload, { token: state.apiToken });
+        const res = await fetch(state.apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(body),
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      }
+
+      async function flushQueue() {
+        const queue = getQueue();
+        if (!queue.length || !state.apiUrl || !navigator.onLine) return false;
+
+        const remaining = [];
+        let lastRes = null;
+        for (let i = 0; i < queue.length; i++) {
+          try {
+            lastRes = await postToAppsScript(queue[i]);
+          } catch (_) {
+            remaining.push(queue[i]);
+          }
+        }
+        writeJsonStorage(STORAGE_KEYS.SYNC_QUEUE, remaining);
+        updateQueueBadge();
+
+        if (remaining.length === 0) {
+          if (lastRes && lastRes.ok) {
+            if (lastRes.missedBankCount !== undefined) state.data.missedBank.count = lastRes.missedBankCount;
+            if (lastRes.stickingPointCount !== undefined) state.data.stickingPoints.count = lastRes.stickingPointCount;
+            if (lastRes.habits) state.data.habits = lastRes.habits;
+            renderHeader();
+          }
+          showBanner('Synced pending session(s) to Daily Routines Streaks.', 'success');
+          return true;
+        }
+        return false;
+      }
+
+      /* --------------------------- Data Load --------------------------- */
+
+      async function loadData() {
+        const params = new URLSearchParams(window.location.search);
+        const paramApi = params.get('api');
+        const paramToken = params.get('token');
+        if (paramApi) {
+          state.apiUrl = paramApi.trim();
+          localStorage.setItem(STORAGE_KEYS.API_URL, state.apiUrl);
+        } else {
+          state.apiUrl = (localStorage.getItem(STORAGE_KEYS.API_URL) || '').trim();
+        }
+        if (paramToken) {
+          state.apiToken = paramToken.trim();
+          localStorage.setItem(STORAGE_KEYS.API_TOKEN, state.apiToken);
+        } else {
+          state.apiToken = (localStorage.getItem(STORAGE_KEYS.API_TOKEN) || '').trim();
+        }
+        if ((paramApi || paramToken) && window.history && window.history.replaceState) {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+
+        if (!state.apiUrl) {
+          state.data = JSON.parse(JSON.stringify(DEMO_DATA));
+          restoreDraft();
+          renderAll();
+          showBanner('Demo Mode: connect your Apps Script URL in Settings to sync with Daily Routines Streaks.', 'info', 'Connect', openSettings);
+          return;
+        }
+
+        if (!navigator.onLine) {
+          const cached = readJsonStorage(STORAGE_KEYS.SESSION_CACHE, null);
+          if (cached) {
+            state.data = cached;
+            restoreDraft();
+            renderAll();
+            showBanner('Offline: showing cached lesson. Answers will sync automatically when online.', 'warn');
+            return;
+          }
+        }
+
+        try {
+          const sep = state.apiUrl.indexOf('?') === -1 ? '?' : '&';
+          const getUrl = state.apiToken
+            ? (state.apiUrl + sep + 'token=' + encodeURIComponent(state.apiToken))
+            : state.apiUrl;
+          const res = await fetch(getUrl, { method: 'GET' });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const json = await res.json();
+          if (!json.ok) throw new Error(json.error || 'Apps Script error');
+          state.data = json;
+          writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, json);
+          restoreDraft();
+          renderAll();
+          hideBanner();
+        } catch (err) {
+          const cached = readJsonStorage(STORAGE_KEYS.SESSION_CACHE, null);
+          if (cached) {
+            state.data = cached;
+            restoreDraft();
+            renderAll();
+            showBanner('Using cached data (' + err.message + ').', 'warn');
+          } else {
+            state.data = JSON.parse(JSON.stringify(DEMO_DATA));
+            restoreDraft();
+            renderAll();
+            showBanner('Could not reach Apps Script (' + err.message + '). Loaded Demo Mode.', 'warn', 'Settings', openSettings);
+          }
+        }
+      }
+
+      function activeQuestions() {
+        if (!state.data) return [];
+        if (state.activeMode === 'primer') {
+          return (state.data.shortPrimers && state.data.shortPrimers.quizQuestions) || [];
+        }
+        return state.data.quizQuestions || [];
+      }
+
+      function activeLessonMeta() {
+        if (!state.data) return {};
+        if (state.activeMode === 'primer') {
+          return (state.data.shortPrimers && state.data.shortPrimers.lesson) || {};
+        }
+        return state.data.currentLesson || {};
+      }
+
+      function currentLessonCode() {
+        return activeLessonMeta().code || '';
+      }
+
+      function restoreDraft() {
+        const draft = readJsonStorage(STORAGE_KEYS.DRAFT_STATE, null);
+        const code = currentLessonCode();
+        if (draft && draft.lessonCode === code) {
+          state.audioDone = Boolean(draft.audioDone);
+          state.answers = Array.isArray(draft.answers) ? draft.answers : [];
+        } else {
+          state.audioDone = Boolean(state.data.currentLesson && state.data.currentLesson.audio_done);
+          state.answers = [];
+        }
+      }
+
+      function saveDraft() {
+        writeJsonStorage(STORAGE_KEYS.DRAFT_STATE, {
+          lessonCode: currentLessonCode(),
+          audioDone: state.audioDone,
+          answers: state.answers,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+
+      /* --------------------------- Rendering --------------------------- */
+
+      function renderAll() {
+        renderHeader();
+        renderChapterCard();
+        renderPrimerCard();
+        updateQueueBadge();
+      }
+
+      function renderHeader() {
+        const d = state.data;
+        const pct = Math.max(0, Math.min(100, Number(d.progressPct) || 0));
+        const missed = (d.missedBank && d.missedBank.count) || 0;
+        const sticking = (d.stickingPoints && d.stickingPoints.count) || 0;
+        const streak = (d.habits && d.habits.studyStreak) || 0;
+
+        el.arcTitle.textContent = d.activeArc || 'Study Hub';
+        el.metricArcPct.textContent = pct + '%';
+        el.metricMissed.textContent = String(missed);
+        el.metricSticking.textContent = sticking + '/3';
+        el.metricStreak.textContent = streak + 'd';
+        el.arcProgressBar.style.width = pct + '%';
+      }
+
+      function renderChapterCard() {
+        const d = state.data;
+        const lesson = d.currentLesson;
+        el.bookTitle.textContent = d.activeBookPipeline || d.activeArc || 'Study Pipeline';
+
+        if (lesson) {
+          el.lessonCodePill.textContent = lesson.code;
+          el.dayModePill.textContent = lesson.isDayB ? 'Day B · Failed-Only Recap' : 'Day A · Forward Lesson';
+          el.dayModePill.className = 'pill ' + (lesson.isDayB ? 'warn' : '');
+          el.chapterHeading.textContent = lesson.title || lesson.code;
+          el.audioDoneLabel.textContent = 'Listened to ' + lesson.code;
+        } else {
+          el.lessonCodePill.textContent = 'All Caught Up';
+          el.dayModePill.textContent = 'Complete';
+          el.chapterHeading.textContent = 'No pending lessons in Sprint_Lessons_Log';
+        }
+
+        if (d.mediaSlot) {
+          el.mediaSlotPill.textContent = d.mediaSlot;
+          el.mediaSlotPill.classList.remove('hidden');
+        } else {
+          el.mediaSlotPill.classList.add('hidden');
+        }
+
+        el.notebookLmBtn.href = d.notebookUrl || 'https://notebooklm.google.com/';
+        el.audioDoneCheckbox.checked = state.audioDone;
+
+        const qCount = Array.isArray(d.quizQuestions) ? d.quizQuestions.length : 0;
+        el.startQuizBtn.disabled = qCount === 0;
+        el.startQuizBtn.textContent = qCount > 0 ? ('Start Lesson Quiz (' + qCount + ')') : 'No Questions Loaded';
+
+        renderMediaList(el.coreMediaList, el.coreMediaSection, d.mediaRecommendations);
+        renderManagedCourses(d.managedCourses);
+      }
+
+      function renderManagedCourses(courses) {
+        el.managedCoursesList.innerHTML = '';
+        if (!Array.isArray(courses) || courses.length === 0) {
+          el.managedCoursesSection.classList.add('hidden');
+          return;
+        }
+        el.managedCoursesSection.classList.remove('hidden');
+        courses.forEach(function (c) {
+          const a = document.createElement('a');
+          a.className = 'media-item';
+          a.href = c.url || 'https://learn.deeplearning.ai/';
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+
+          const left = document.createElement('div');
+          const title = document.createElement('div');
+          title.className = 'media-title';
+          title.textContent = c.course || 'Managed Course';
+          const sub = document.createElement('div');
+          sub.className = 'media-sub';
+          sub.textContent = [c.provider, c.nextChunk, c.status].filter(Boolean).join(' · ');
+          left.appendChild(title);
+          left.appendChild(sub);
+
+          const badge = document.createElement('span');
+          badge.className = 'pill accent';
+          badge.textContent = 'Continue ↗';
+
+          a.appendChild(left);
+          a.appendChild(badge);
+          el.managedCoursesList.appendChild(a);
+        });
+      }
+
+      function renderPrimerCard() {
+        const sp = state.data.shortPrimers || {};
+        const lesson = sp.lesson;
+        const qList = Array.isArray(sp.quizQuestions) ? sp.quizQuestions : [];
+
+        if (lesson) {
+          el.primerCodePill.textContent = lesson.code || '[Primer]';
+          el.primerHeading.textContent = lesson.title || 'Short Primer';
+          el.primerSummary.textContent = lesson.summary || '';
+        } else {
+          el.primerCodePill.textContent = 'Caught Up';
+          el.primerHeading.textContent = 'No Pending Short Primers';
+          el.primerSummary.textContent = 'Add rows to Short_Primers in your Sheet to practice tooling & principles.';
+        }
+
+        el.startPrimerQuizBtn.disabled = qList.length === 0;
+        el.startPrimerQuizBtn.textContent = qList.length > 0 ? ('Start Primer Quiz (' + qList.length + ')') : 'No Primer Questions';
+
+        renderMediaList(el.primerMediaList, el.primerMediaSection, sp.mediaRecommendations);
+      }
+
+      function renderMediaList(listEl, sectionEl, items) {
+        listEl.innerHTML = '';
+        if (!Array.isArray(items) || items.length === 0) {
+          sectionEl.classList.add('hidden');
+          return;
+        }
+        sectionEl.classList.remove('hidden');
+        items.forEach(function (item) {
+          const a = document.createElement('a');
+          a.className = 'media-item';
+          a.href = item.url || '#';
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+
+          const left = document.createElement('div');
+          const title = document.createElement('div');
+          title.className = 'media-title';
+          title.textContent = item.title || 'Recommended Resource';
+          const sub = document.createElement('div');
+          sub.className = 'media-sub';
+          const kindLabel = item.kind === 'podcast' ? 'Podcast' : 'Video';
+          sub.textContent = item.duration ? (kindLabel + ' · ' + item.duration) : kindLabel;
+          left.appendChild(title);
+          left.appendChild(sub);
+
+          const badge = document.createElement('span');
+          badge.className = 'pill accent';
+          badge.textContent = 'Open ↗';
+
+          a.appendChild(left);
+          a.appendChild(badge);
+          listEl.appendChild(a);
+        });
+      }
+
+      function setMode(mode) {
+        state.activeMode = mode;
+        el.tabCoreBtn.classList.toggle('active', mode === 'core');
+        el.tabPrimerBtn.classList.toggle('active', mode === 'primer');
+        showView('home');
+      }
+
+      function showView(viewName) {
+        const isHome = viewName === 'home' || viewName === 'chapter';
+        el.modeTabBar.classList.toggle('hidden', !isHome);
+        el.chapterView.classList.toggle('hidden', !(isHome && state.activeMode === 'core'));
+        el.primerView.classList.toggle('hidden', !(isHome && state.activeMode === 'primer'));
+        el.quizView.classList.toggle('hidden', viewName !== 'quiz');
+        el.summaryView.classList.toggle('hidden', viewName !== 'summary');
+      }
+
+      function startQuiz() {
+        state.quizIndex = 0;
+        state.answers = [];
+        saveDraft();
+        showView('quiz');
+        renderQuestion();
+      }
+
+      function renderQuestion() {
+        const questions = activeQuestions();
+        const q = questions[state.quizIndex];
+        if (!q) {
+          showSummary();
+          return;
+        }
+
+        state.selectedIds = new Set();
+        state.gradedCurrent = false;
+
+        el.quizCounter.textContent = 'Question ' + (state.quizIndex + 1) + ' of ' + questions.length;
+        const typeLabel = q.type === 'multi_select'
+          ? 'Multi Select'
+          : (q.type === 'open_ended' ? 'Cold Recall' : 'Single Select');
+        el.quizTypeBadge.textContent = typeLabel;
+
+        if (q.topic && q.topic.toLowerCase() !== typeLabel.toLowerCase()) {
+          el.quizTopicBadge.textContent = q.topic;
+          el.quizTopicBadge.classList.remove('hidden');
+        } else {
+          el.quizTopicBadge.classList.add('hidden');
+        }
+
+        el.questionPrompt.textContent = q.prompt;
+        el.feedbackBox.classList.add('hidden');
+        el.nextQuestionBtn.classList.add('hidden');
+
+        if (q.type === 'open_ended') {
+          el.optionsList.innerHTML = '';
+          el.checkAnswerBtn.classList.add('hidden');
+          el.openEndedArea.classList.remove('hidden');
+          el.revealRubricBtn.classList.remove('hidden');
+          el.rubricBox.classList.add('hidden');
+          el.selfGradeBtns.classList.add('hidden');
+          el.rubricBox.textContent = q.rubric || q.explanation || 'Compare against your chapter notes.';
+        } else {
+          el.openEndedArea.classList.add('hidden');
+          state.shuffledOptions = shuffleArray(q.options || []);
+          if (q.type === 'multi_select') {
+            el.checkAnswerBtn.classList.remove('hidden');
+            el.checkAnswerBtn.disabled = true;
+          } else {
+            el.checkAnswerBtn.classList.add('hidden');
+          }
+          renderOptions(q);
+        }
+      }
+
+      function renderOptions(q) {
+        el.optionsList.innerHTML = '';
+        const correctSet = new Set(q.correct_ids || []);
+
+        state.shuffledOptions.forEach(function (opt) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'option-btn';
+          btn.dataset.id = opt.id;
+          btn.dataset.type = q.type;
+
+          const isSelected = state.selectedIds.has(opt.id);
+          if (state.gradedCurrent) {
+            if (correctSet.has(opt.id)) btn.classList.add('correct');
+            else if (isSelected) btn.classList.add('wrong');
+            btn.disabled = true;
+          } else if (isSelected) {
+            btn.classList.add('selected');
+          }
+
+          const indicator = document.createElement('span');
+          indicator.className = 'option-indicator';
+          if (state.gradedCurrent && correctSet.has(opt.id)) indicator.textContent = '✓';
+          else if (state.gradedCurrent && isSelected && !correctSet.has(opt.id)) indicator.textContent = '✕';
+          else if (isSelected) indicator.textContent = '•';
+
+          const label = document.createElement('span');
+          label.textContent = opt.text;
+
+          btn.appendChild(indicator);
+          btn.appendChild(label);
+
+          btn.addEventListener('click', function () {
+            if (state.gradedCurrent) return;
+            if (q.type === 'single_select') {
+              state.selectedIds = new Set([opt.id]);
+              gradeChoiceQuestion();
+            } else {
+              if (state.selectedIds.has(opt.id)) state.selectedIds.delete(opt.id);
+              else state.selectedIds.add(opt.id);
+              el.checkAnswerBtn.disabled = state.selectedIds.size === 0;
+              renderOptions(q);
+            }
+          });
+
+          el.optionsList.appendChild(btn);
+        });
+      }
+
+      function gradeChoiceQuestion() {
+        const q = activeQuestions()[state.quizIndex];
+        const correctSet = new Set(q.correct_ids || []);
+        const isCorrect = setsEqual(state.selectedIds, correctSet);
+
+        state.gradedCurrent = true;
+        state.answers.push({
+          question_id: q.id,
+          prompt: q.prompt,
+          selected_ids: Array.from(state.selectedIds),
+          correct_ids: q.correct_ids || [],
+          score: isCorrect ? 1 : 0,
+        });
+        saveDraft();
+
+        renderOptions(q);
+        el.checkAnswerBtn.classList.add('hidden');
+        showFeedback(isCorrect, q.explanation || '');
+      }
+
+      function gradeOpenEnded(score) {
+        const q = activeQuestions()[state.quizIndex];
+        state.gradedCurrent = true;
+        state.answers.push({
+          question_id: q.id,
+          prompt: q.prompt,
+          selected_ids: [score === 1 ? 'self_pass' : 'self_miss'],
+          correct_ids: ['self_pass'],
+          score: score,
+        });
+        saveDraft();
+
+        el.selfGradeBtns.classList.add('hidden');
+        showFeedback(score === 1, '');
+      }
+
+      function showFeedback(isCorrect, explanation) {
+        el.feedbackBox.className = 'feedback-box ' + (isCorrect ? 'correct' : 'wrong');
+        el.feedbackTitle.textContent = isCorrect ? 'Correct! (1.0)' : 'Missed — logged to MISSED_BANK: (0.0)';
+        el.feedbackExplanation.textContent = explanation;
+        el.feedbackBox.classList.remove('hidden');
+
+        const isLast = state.quizIndex >= (activeQuestions().length - 1);
+        el.nextQuestionBtn.textContent = isLast ? 'Review & Finish →' : 'Next Question →';
+        el.nextQuestionBtn.classList.remove('hidden');
+      }
+
+      function showSummary() {
+        const total = state.answers.length || 1;
+        const earned = state.answers.reduce(function (sum, a) { return sum + (Number(a.score) || 0); }, 0);
+        const pct = Math.round((earned / total) * 100);
+        const passed = pct >= 80;
+
+        el.passBadge.textContent = passed ? 'Passed (>= 80%)' : 'Needs Recap (< 80% · STICKING_POINT)';
+        el.passBadge.className = 'pill ' + (passed ? 'success' : 'warn');
+        el.summaryScore.textContent = pct + '%';
+        el.summaryDetails.textContent =
+          earned + ' / ' + total + ' correct · Audio: ' + (state.audioDone ? 'Done' : 'Not yet');
+        el.finishSessionBtn.disabled = false;
+        el.finishSessionBtn.textContent = state.apiUrl ? 'Finish Session & Sync' : 'Finish Demo Session';
+        showView('summary');
+      }
+
+      async function finishSession() {
+        const total = state.answers.length || 1;
+        const earned = state.answers.reduce(function (sum, a) { return sum + (Number(a.score) || 0); }, 0);
+        const scorePct = Math.round((earned / total) * 100);
+        const lesson = activeLessonMeta();
+
+        const payload = {
+          mode: state.activeMode,
+          lessonCode: lesson.code || '',
+          rowIndex: lesson.rowIndex || 0,
+          isDayB: Boolean(lesson.isDayB),
+          audio_done: state.audioDone,
+          scorePct: scorePct,
+          answers: state.answers,
+          finishedAt: new Date().toISOString(),
+        };
+
+        if (!state.apiUrl) {
+          localStorage.removeItem(STORAGE_KEYS.DRAFT_STATE);
+          showBanner('Demo session complete! Connect Apps Script in Settings to sync to Daily Routines Streaks.', 'success');
+          showView('chapter');
+          return;
+        }
+
+        el.finishSessionBtn.disabled = true;
+        el.finishSessionBtn.textContent = 'Syncing...';
+
+        if (!navigator.onLine) {
+          queuePayload(payload);
+          showBanner('Offline: session queued locally and will sync when online.', 'warn');
+          showView('chapter');
+          return;
+        }
+
+        try {
+          const res = await postToAppsScript(payload);
+          if (!res.ok) throw new Error(res.error || 'Sync failed');
+          localStorage.removeItem(STORAGE_KEYS.DRAFT_STATE);
+          if (res.missedBankCount !== undefined) state.data.missedBank.count = res.missedBankCount;
+          if (res.stickingPointCount !== undefined) state.data.stickingPoints.count = res.stickingPointCount;
+          if (res.habits) state.data.habits = res.habits;
+          renderAll();
+          showBanner('Synced to Daily Routines Streaks!', 'success');
+          showView('chapter');
+        } catch (err) {
+          queuePayload(payload);
+          showBanner('Sync failed (' + err.message + '). Queued locally to retry.', 'warn');
+          showView('chapter');
+        }
+      }
+
+      function queuePayload(payload) {
+        const q = getQueue();
+        q.push(payload);
+        writeJsonStorage(STORAGE_KEYS.SYNC_QUEUE, q);
+        localStorage.removeItem(STORAGE_KEYS.DRAFT_STATE);
+        updateQueueBadge();
+      }
+
+      /* --------------------------- Settings ---------------------------- */
+
+      function openSettings() {
+        el.apiUrlInput.value = state.apiUrl || '';
+        el.apiTokenInput.value = state.apiToken || '';
+        el.settingsModal.classList.remove('hidden');
+      }
+
+      function closeSettings() {
+        el.settingsModal.classList.add('hidden');
+      }
+
+      function saveSettings() {
+        const val = el.apiUrlInput.value.trim();
+        const tok = el.apiTokenInput.value.trim();
+        if (val) localStorage.setItem(STORAGE_KEYS.API_URL, val);
+        else localStorage.removeItem(STORAGE_KEYS.API_URL);
+        if (tok) localStorage.setItem(STORAGE_KEYS.API_TOKEN, tok);
+        else localStorage.removeItem(STORAGE_KEYS.API_TOKEN);
+        closeSettings();
+        loadData();
+      }
+
+      /* --------------------------- Events ------------------------------ */
+
+      el.audioDoneCheckbox.addEventListener('change', function () {
+        state.audioDone = el.audioDoneCheckbox.checked;
+        saveDraft();
+      });
+
+      el.tabCoreBtn.addEventListener('click', function () { setMode('core'); });
+      el.tabPrimerBtn.addEventListener('click', function () { setMode('primer'); });
+      el.startQuizBtn.addEventListener('click', startQuiz);
+      el.startPrimerQuizBtn.addEventListener('click', startQuiz);
+      el.checkAnswerBtn.addEventListener('click', gradeChoiceQuestion);
+      el.revealRubricBtn.addEventListener('click', function () {
+        el.revealRubricBtn.classList.add('hidden');
+        el.rubricBox.classList.remove('hidden');
+        el.selfGradeBtns.classList.remove('hidden');
+      });
+      el.gotItBtn.addEventListener('click', function () { gradeOpenEnded(1); });
+      el.missedItBtn.addEventListener('click', function () { gradeOpenEnded(0); });
+      el.nextQuestionBtn.addEventListener('click', function () {
+        state.quizIndex++;
+        renderQuestion();
+      });
+      el.backToChapterBtn.addEventListener('click', function () { showView('home'); });
+      el.retakeQuizBtn.addEventListener('click', startQuiz);
+      el.finishSessionBtn.addEventListener('click', finishSession);
+      el.refreshBtn.addEventListener('click', loadData);
+      el.syncQueueBtn.addEventListener('click', flushQueue);
+      el.settingsBtn.addEventListener('click', openSettings);
+      el.closeSettingsBtn.addEventListener('click', closeSettings);
+      el.saveSettingsBtn.addEventListener('click', saveSettings);
+      window.addEventListener('online', flushQueue);
+
+      loadData().then(flushQueue);
+    })();
+  </script>
+</body>
+</html>

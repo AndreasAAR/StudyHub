@@ -1,0 +1,336 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const CODE_GS_PATH = path.resolve(__dirname, '..', 'Code.gs');
+
+function createMockSheet(initialRows) {
+  const rows = initialRows.map((r) => r.slice());
+  return {
+    _rows: rows,
+    getDataRange() {
+      return {
+        getValues() {
+          return rows.map((r) => r.slice());
+        },
+      };
+    },
+    getRange(row1Based, col1Based) {
+      return {
+        setValue(val) {
+          while (rows.length < row1Based) rows.push([]);
+          while (rows[row1Based - 1].length < col1Based) rows[row1Based - 1].push('');
+          rows[row1Based - 1][col1Based - 1] = val;
+        },
+      };
+    },
+    appendRow(newRow) {
+      rows.push(newRow.slice());
+    },
+  };
+}
+
+function loadCodeGs(sheetsMap, scriptProps = { STUDYHUB_TOKEN: 'secret-test-token' }) {
+  const src = fs.readFileSync(CODE_GS_PATH, 'utf8');
+  const mockSpreadsheet = {
+    getSheetByName(name) {
+      return Object.prototype.hasOwnProperty.call(sheetsMap, name) ? sheetsMap[name] : null;
+    },
+  };
+
+  const sandbox = {
+    PropertiesService: {
+      getScriptProperties() {
+        return {
+          getProperty(key) {
+            return Object.prototype.hasOwnProperty.call(scriptProps, key) ? scriptProps[key] : null;
+          },
+        };
+      },
+    },
+    SpreadsheetApp: {
+      getActiveSpreadsheet() {
+        return mockSpreadsheet;
+      },
+    },
+    LockService: {
+      getScriptLock() {
+        return {
+          waitLock() {},
+          releaseLock() {},
+        };
+      },
+    },
+    ContentService: {
+      MimeType: { JSON: 'JSON' },
+      createTextOutput(text) {
+        return {
+          _text: text,
+          setMimeType() {
+            return this;
+          },
+          getContent() {
+            return text;
+          },
+        };
+      },
+    },
+    Utilities: {
+      formatDate() {
+        return '2026-12-17';
+      },
+    },
+    Session: {
+      getScriptTimeZone() {
+        return 'Europe/Stockholm';
+      },
+    },
+  };
+
+  vm.createContext(sandbox);
+  vm.runInContext(src, sandbox, { filename: 'Code.gs' });
+  return sandbox;
+}
+
+function defaultSheets() {
+  return {
+    Gemini_Updated_Data: createMockSheet([
+      ['Key', 'Value', 'Owner'],
+      ['Active_Study_Arc', 'Book_Read_Arc', '[Owner: Standard_Study]'],
+      ['Active_Book_Pipeline', 'AI Engineering (Chip Huyen)', '[Owner: Standard_Study]'],
+      ['Pillar_Notebook_URLs', 'https://notebooklm.google.com/notebook/abc', '[Owner: Standard_Study]'],
+      ['Cadence_O_Reilly_Media', '[M-2/3]', '[Owner: Standard_Study]'],
+      ['Secret_Other_Key', 'should-be-ignored', '[Owner: Other]'],
+    ]),
+    Sprint_Lessons_Log: createMockSheet([
+      ['Lesson_Code', 'Title', 'Status', 'Audio_Done', 'Quiz_Questions', 'Answer_Key', 'Last_Attempt_Feedback_And_Next_Review', 'STICKING_POINT'],
+      [
+        '[B-Ch.1]',
+        'Intro to Foundation Models',
+        'Passed',
+        'TRUE',
+        '[]',
+        '',
+        '2026-12-16 | Score: 100% | PASSED',
+        '',
+      ],
+      [
+        '[B-Ch.2]',
+        'Understanding Training Data',
+        'STICKING_POINT',
+        'FALSE',
+        JSON.stringify([
+          { id: 'q1', type: 'single_select', prompt: 'Q1?', options: [{ id: 'a', text: 'A' }, { id: 'b', text: 'B' }], correct_ids: ['a'] },
+          { id: 'q2', type: 'multi_select', prompt: 'Q2?', options: [{ id: 'a', text: 'A' }, { id: 'b', text: 'B' }], correct_ids: ['a', 'b'] },
+        ]),
+        '',
+        '2026-12-16 | Score: 50% | RETRY | MISSED:q2',
+        'Data Curation',
+      ],
+      [
+        'MISSED_BANK:[B-Ch.2]:q2',
+        'Q2?',
+        'Open',
+        '',
+        '',
+        '',
+        '2026-12-16T10:00:00Z | Selected: ["a"]',
+        '',
+      ],
+    ]),
+    'Streak_Goals:': createMockSheet([
+      ['Habit', 'Streak', 'Last_Date'],
+      ['Study', 4, '2026-12-16'],
+      ['Duolingo', 12, 'FALSE'],
+      ['Workout', 99, '2026-12-17'],
+    ]),
+    Private_Work_Tab: createMockSheet([['Secret', 'WorkData']]),
+    No_Gemini_Thoughts: createMockSheet([['Private']]),
+  };
+}
+
+test('doGet and doPost fail closed when token is missing or invalid', () => {
+  const sheets = defaultSheets();
+
+  const noCfgCtx = loadCodeGs(sheets, {});
+  const noCfgRes = JSON.parse(noCfgCtx.doGet({ parameter: { token: 'anything' } }).getContent());
+  assert.equal(noCfgRes.ok, false);
+  assert.match(noCfgRes.error, /not configured/);
+
+  const ctx = loadCodeGs(sheets, { STUDYHUB_TOKEN: 'my-secret' });
+  const unauthGet = JSON.parse(ctx.doGet({ parameter: { token: 'wrong' } }).getContent());
+  assert.equal(unauthGet.ok, false);
+  assert.equal(unauthGet.error, 'Unauthorized');
+
+  const unauthPost = JSON.parse(
+    ctx.doPost({ postData: { contents: JSON.stringify({ token: 'wrong' }) } }).getContent()
+  );
+  assert.equal(unauthPost.ok, false);
+  assert.equal(unauthPost.error, 'Unauthorized');
+});
+
+test('getAllowedSheet_ blocks all non-whitelisted tabs', () => {
+  const sheets = defaultSheets();
+  const ctx = loadCodeGs(sheets);
+
+  const nonAllowed = [
+    'No_Gemini_Thoughts',
+    '_Human_Workout_Routine',
+    'Weight_Tracker',
+    'Motivator_Cache',
+    'Private_Work_Tab',
+    'Unlisted_Tab',
+  ];
+
+  for (const tab of nonAllowed) {
+    assert.throws(
+      () => ctx.getAllowedSheet_(ctx.SpreadsheetApp.getActiveSpreadsheet(), tab),
+      /Access denied/
+    );
+  }
+});
+
+test('doGet returns Standard_Study data, Day B failed-only questions, and Study/Duolingo habits only', () => {
+  const sheets = defaultSheets();
+  const ctx = loadCodeGs(sheets);
+
+  const res = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(res.ok, true);
+  assert.equal(res.activeArc, 'Book_Read_Arc');
+  assert.equal(res.activeBookPipeline, 'AI Engineering (Chip Huyen)');
+  assert.equal(res.notebookUrl, 'https://notebooklm.google.com/notebook/abc');
+  assert.equal(res.mediaSlot, '[M-2/3]');
+  assert.equal(res.missedBank.count, 1);
+  assert.equal(res.stickingPoints.count, 1);
+  assert.equal(res.currentLesson.code, '[B-Ch.2]');
+  assert.equal(res.currentLesson.isDayB, true);
+
+  // Day B failed-only re-testing should return only q2
+  assert.equal(res.quizQuestions.length, 1);
+  assert.equal(res.quizQuestions[0].id, 'q2');
+
+  // Habits should only expose Study & Duolingo
+  assert.deepEqual(res.habits, {
+    studyStreak: 4,
+    duolingoStreak: 12,
+    duolingoDoneToday: false,
+  });
+});
+
+test('doPost updates Sprint_Lessons_Log, appends MISSED_BANK: on miss, and increments Study streak on pass', () => {
+  const sheets = defaultSheets();
+  const ctx = loadCodeGs(sheets);
+
+  // 1. Failing attempt (< 80%)
+  const failRes = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          lessonCode: '[B-Ch.2]',
+          rowIndex: 3,
+          isDayB: true,
+          audio_done: true,
+          scorePct: 50,
+          answers: [{ question_id: 'q2', prompt: 'Q2?', selected_ids: ['a'], score: 0 }],
+        }),
+      },
+    }).getContent()
+  );
+
+  assert.equal(failRes.ok, true);
+  assert.equal(failRes.passed, false);
+  assert.equal(failRes.missedAdded, 1);
+  assert.equal(failRes.missedBankCount, 2);
+  assert.equal(failRes.habits.studyStreak, 4); // unchanged on fail
+
+  // 2. Passing attempt (>= 80%)
+  const passRes = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          lessonCode: '[B-Ch.2]',
+          rowIndex: 3,
+          isDayB: true,
+          audio_done: true,
+          scorePct: 100,
+          answers: [{ question_id: 'q2', prompt: 'Q2?', selected_ids: ['a', 'b'], score: 1 }],
+        }),
+      },
+    }).getContent()
+  );
+
+  assert.equal(passRes.ok, true);
+  assert.equal(passRes.passed, true);
+  assert.equal(passRes.missedAdded, 0);
+  assert.equal(passRes.stickingPointCount, 0);
+  assert.equal(passRes.habits.studyStreak, 5);
+});
+
+test('doGet returns Short_Primers + media recommendations and doPost updates Short_Primers status', () => {
+  const sheets = defaultSheets();
+  sheets.Gemini_Updated_Data._rows.push([
+    'Study_Media_Recommendations',
+    JSON.stringify([{ kind: 'video', title: 'Core Video', url: 'https://example.com/v1', duration: '10m' }]),
+    '[Owner: Standard_Study]',
+  ]);
+  sheets.Gemini_Updated_Data._rows.push([
+    'Primer_Media_Recommendations',
+    JSON.stringify([{ kind: 'podcast', title: 'Primer Pod', url: 'https://example.com/p1', duration: '25m' }]),
+    '[Owner: Standard_Study]',
+  ]);
+  sheets.Short_Primers = createMockSheet([
+    ['Primer_Code', 'Title', 'Summary', 'Status', 'Quiz_Questions', 'Last_Attempt_Feedback_And_Next_Review'],
+    [
+      '[Primer-1]',
+      'Idempotent Pipelines',
+      'Core DAG safety',
+      'Pending',
+      JSON.stringify([{ id: 'p1', type: 'single_select', prompt: 'Q?', options: [{ id: 'a', text: 'A' }], correct_ids: ['a'] }]),
+      '',
+    ],
+  ]);
+
+  const ctx = loadCodeGs(sheets);
+  const res = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(res.mediaRecommendations.length, 1);
+  assert.equal(res.shortPrimers.lesson.code, '[Primer-1]');
+  assert.equal(res.shortPrimers.quizQuestions.length, 1);
+  assert.equal(res.shortPrimers.mediaRecommendations.length, 1);
+
+  const postRes = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          mode: 'primer',
+          lessonCode: '[Primer-1]',
+          rowIndex: 2,
+          scorePct: 100,
+          answers: [{ question_id: 'p1', score: 1 }],
+        }),
+      },
+    }).getContent()
+  );
+  assert.equal(postRes.ok, true);
+  assert.equal(postRes.passed, true);
+  assert.equal(sheets.Short_Primers._rows[1][3], 'Passed');
+});
+
+test('doGet returns active ongoing courses from Tech_Curriculum_Tracker', () => {
+  const sheets = defaultSheets();
+  sheets.Tech_Curriculum_Tracker = createMockSheet([
+    ['Course', 'Provider', 'Next_Chunk', 'URL', 'Status'],
+    ['Building Agentic RAG', 'DeepLearning.AI', '[DLAI-1.2]', 'https://learn.deeplearning.ai/rag', 'In Progress'],
+    ['Finished Course', 'DeepLearning.AI', '[DLAI-9.9]', 'https://learn.deeplearning.ai/old', 'Completed'],
+  ]);
+
+  const ctx = loadCodeGs(sheets);
+  const res = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(res.managedCourses.length, 1);
+  assert.equal(res.managedCourses[0].course, 'Building Agentic RAG');
+  assert.equal(res.managedCourses[0].nextChunk, '[DLAI-1.2]');
+});
