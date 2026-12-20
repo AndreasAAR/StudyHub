@@ -378,3 +378,129 @@ test('doGet returns Tech_News_Digest items from Gemini_Updated_Data', () => {
   assert.equal(res.newsDigest.length, 1);
   assert.equal(res.newsDigest[0].code, '[N-D.1]');
 });
+
+test('doGet routes [N-*] rows from Sprint_Lessons_Log to newsDigest and keeps [B-*] for Book_Read_Arc', () => {
+  const sheets = defaultSheets();
+  sheets.Sprint_Lessons_Log._rows.splice(1, 0, [
+    '[N-D.1]',
+    'OAuth2 & OIDC',
+    'Pending',
+    'FALSE',
+    '[]',
+    '',
+    '',
+    '',
+  ]);
+
+  const ctx = loadCodeGs(sheets);
+  const res = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(res.currentLesson.code, '[B-Ch.2]');
+  assert.equal(res.newsDigest.length, 1);
+  assert.equal(res.newsDigest[0].code, '[N-D.1]');
+});
+
+test('readStreakGoals_ ignores Date objects and reads integer streak count', () => {
+  const sheets = defaultSheets();
+  sheets['Streak_Goals:'] = createMockSheet([
+    ['Habit', 'Date', 'Streak'],
+    ['Study', new Date('2026-12-18T00:00:00Z'), 7],
+    ['Duolingo', new Date('2026-12-18T00:00:00Z'), 14],
+  ]);
+
+  const ctx = loadCodeGs(sheets);
+  const res = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(res.habits.studyStreak, 7);
+  assert.equal(res.habits.duolingoStreak, 14);
+});
+
+test('readSprintLessons_ ignores Date objects in Study_Material and falls back to long code text', () => {
+  const sheets = defaultSheets();
+  sheets.Sprint_Lessons_Log = createMockSheet([
+    ['Summary', 'Topic', 'Status', 'Study_Material'],
+    ['OAuth2 handles data authorization while OIDC handles identity.', 'Security & Zero-Trust', 'Pending', new Date('2026-11-11T00:00:00Z')],
+  ]);
+
+  const ctx = loadCodeGs(sheets);
+  const res = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(res.currentLesson.code, 'Row 2');
+  assert.equal(res.currentLesson.title, 'Security & Zero-Trust');
+  assert.equal(res.currentLesson.studyMaterial, 'OAuth2 handles data authorization while OIDC handles identity.');
+});
+
+test('setupStudyHubTabs creates Short_Primers and adds missing columns/keys non-destructively', () => {
+  const sheets = defaultSheets();
+  let insertedName = null;
+  const createdSheet = createMockSheet([]);
+  const mockSs = {
+    getSheetByName(name) {
+      if (name === 'Short_Primers') return insertedName ? createdSheet : null;
+      return sheets[name] || null;
+    },
+    insertSheet(name) {
+      insertedName = name;
+      return createdSheet;
+    },
+  };
+  sheets.Sprint_Lessons_Log.getLastColumn = () => sheets.Sprint_Lessons_Log._rows[0].length;
+  const origGetRange = sheets.Sprint_Lessons_Log.getRange.bind(sheets.Sprint_Lessons_Log);
+  sheets.Sprint_Lessons_Log.getRange = (r, c, nr, nc) => {
+    if (nr && nc) {
+      return {
+        getValues() {
+          return [sheets.Sprint_Lessons_Log._rows[0].slice(0, nc)];
+        },
+      };
+    }
+    return origGetRange(r, c);
+  };
+
+  const ctx = loadCodeGs(sheets);
+  ctx.SpreadsheetApp.getActiveSpreadsheet = () => mockSs;
+  ctx.setupStudyHubTabs();
+
+  assert.equal(insertedName, 'Short_Primers');
+  assert.ok(sheets.Sprint_Lessons_Log._rows[0].includes('Study_Material'));
+  assert.ok(createdSheet._rows[0].includes('Primer_Code'));
+  assert.ok(sheets.Gemini_Updated_Data._rows.some((r) => r[0] === 'Tech_News_Digest'));
+  assert.ok(sheets.Gemini_Updated_Data._rows.some((r) => r[0] === 'StudyHub_Contract'));
+});
+
+test('doGet returns missedBank.questions and doPost missed_drill resolves passed items', () => {
+  const sheets = defaultSheets();
+  const ctx = loadCodeGs(sheets);
+
+  const getRes = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(getRes.missedBank.count, 1);
+  assert.equal(getRes.missedBank.questions.length, 1);
+  const rowIdx = getRes.missedBank.questions[0]._missedRowIndex;
+
+  const postRes = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          mode: 'missed_drill',
+          scorePct: 100,
+          answers: [{ question_id: 'q2', missedRowIndex: rowIdx, score: 1 }],
+        }),
+      },
+    }).getContent()
+  );
+  assert.equal(postRes.ok, true);
+  assert.equal(postRes.missedBankCount, 0);
+});
+
+test('[B-Finisher] Exam Gate merges both Open and Resolved MISSED_BANK: questions', () => {
+  const sheets = defaultSheets();
+  sheets.Sprint_Lessons_Log = createMockSheet([
+    ['Lesson_Code', 'Title', 'Status', 'Audio_Done', 'Quiz_Questions', 'Answer_Key', 'Last_Attempt_Feedback_And_Next_Review', 'STICKING_POINT'],
+    ['[B-Finisher]', 'Final Book Exam', 'Pending', 'FALSE', '[]', '', '', ''],
+    ['MISSED_BANK:[B-Ch.1]:q1', 'Old Resolved Miss', 'Resolved', '', JSON.stringify({ id: 'q1', type: 'single_select', prompt: 'Q1?', options: [{ id: 'a', text: 'A' }], correct_ids: ['a'] }), '', '', ''],
+    ['MISSED_BANK:[B-Ch.2]:q2', 'Open Miss', 'Open', '', JSON.stringify({ id: 'q2', type: 'single_select', prompt: 'Q2?', options: [{ id: 'a', text: 'A' }], correct_ids: ['a'] }), '', '', ''],
+  ]);
+
+  const ctx = loadCodeGs(sheets);
+  const res = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(res.currentLesson.isExamGate, true);
+  assert.equal(res.quizQuestions.length, 2);
+});

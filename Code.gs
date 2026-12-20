@@ -41,14 +41,16 @@ function doGet(e) {
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const gemini = readGeminiStandardStudy_(ss);
-    const sprint = readSprintLessons_(ss);
+    const activeArc = gemini.Active_Study_Arc || 'Book_Read_Arc';
+    const sprint = readSprintLessons_(ss, activeArc);
     const habits = readStreakGoals_(ss);
 
-    const activeArc = gemini.Active_Study_Arc || 'Book_Read_Arc';
     const progressPct = computeArcProgressPct_(activeArc, gemini, sprint);
     const notebookUrl = resolveNotebookUrl_(gemini.Pillar_Notebook_URLs, activeArc, sprint.currentLesson);
     const shortPrimers = readShortPrimers_(ss, gemini);
     const managedCourses = readManagedCourses_(ss);
+    const newsItems = parseNewsDigest_(gemini);
+    const combinedNews = newsItems.length > 0 ? newsItems : sprint.newsItems;
 
     return jsonResponse_({
       ok: true,
@@ -61,17 +63,20 @@ function doGet(e) {
       missedBank: {
         count: sprint.missedBankCount,
         items: sprint.missedBankItems,
+        questions: sprint.missedBankQuestions,
       },
       stickingPoints: {
         count: sprint.stickingPointCount,
         items: sprint.stickingPointItems,
       },
       notebookUrl: notebookUrl,
+      primerNotebookUrl: resolveUrlByKey_(gemini.Primer_Notebook_URL || gemini.Pillar_Notebook_URLs, 'primer', notebookUrl),
+      newsNotebookUrl: resolveUrlByKey_(gemini.News_Notebook_URL || gemini.Pillar_Notebook_URLs, 'news', notebookUrl),
       mediaSlot: resolveMediaSlot_(gemini),
       mediaRecommendations: parseMediaList_(gemini.Study_Media_Recommendations || gemini.Cadence_O_Reilly_Media),
       managedCourses: managedCourses,
       shortPrimers: shortPrimers,
-      newsDigest: parseNewsDigest_(gemini),
+      newsDigest: combinedNews,
       habits: habits,
       serverTime: new Date().toISOString(),
     });
@@ -108,25 +113,27 @@ function doPost(e) {
     const scorePct = Number(payload.scorePct) || 0;
     const passed = scorePct >= PASS_THRESHOLD_PCT;
 
-    // 1. Update Sprint_Lessons_Log (or Short_Primers) row & append MISSED_BANK: rows
-    const logResult = payload.mode === 'primer'
-      ? writePrimerAttempt_(ss, {
-          rowIndex: rowIndex,
-          passed: passed,
-          scorePct: scorePct,
-          todayIso: todayIso,
-        })
-      : writeSprintAttempt_(ss, {
-          lessonCode: lessonCode,
-          rowIndex: rowIndex,
-          audioDone: audioDone,
-          answers: answers,
-          scorePct: scorePct,
-          passed: passed,
-          isDayB: Boolean(payload.isDayB),
-          todayIso: todayIso,
-          nowIso: now.toISOString(),
-        });
+    // 1. Update Sprint_Lessons_Log (or Short_Primers / MISSED_BANK drill)
+    const logResult = payload.mode === 'missed_drill'
+      ? resolveMissedBankItems_(ss, answers, now.toISOString())
+      : (payload.mode === 'primer'
+          ? writePrimerAttempt_(ss, {
+              rowIndex: rowIndex,
+              passed: passed,
+              scorePct: scorePct,
+              todayIso: todayIso,
+            })
+          : writeSprintAttempt_(ss, {
+              lessonCode: lessonCode,
+              rowIndex: rowIndex,
+              audioDone: audioDone,
+              answers: answers,
+              scorePct: scorePct,
+              passed: passed,
+              isDayB: Boolean(payload.isDayB),
+              todayIso: todayIso,
+              nowIso: now.toISOString(),
+            }));
 
     // 2. Update Streak_Goals: (Study and optional Duolingo rows only)
     const habits = updateStreakGoals_(ss, {
@@ -205,18 +212,31 @@ function readGeminiStandardStudy_(ss) {
 /* Sprint_Lessons_Log                                                         */
 /* -------------------------------------------------------------------------- */
 
-function findCol_(headers, candidates) {
+function findExactCol_(headers, candidates) {
   const lower = headers.map(function (h) { return String(h || '').trim().toLowerCase(); });
   for (let c = 0; c < candidates.length; c++) {
     const target = candidates[c].toLowerCase();
     for (let i = 0; i < lower.length; i++) {
-      if (lower[i] === target || lower[i].indexOf(target) !== -1) return i;
+      if (lower[i] === target) return i;
     }
   }
   return -1;
 }
 
-function readSprintLessons_(ss) {
+function findCol_(headers, candidates) {
+  const exact = findExactCol_(headers, candidates);
+  if (exact >= 0) return exact;
+  const lower = headers.map(function (h) { return String(h || '').trim().toLowerCase(); });
+  for (let c = 0; c < candidates.length; c++) {
+    const target = candidates[c].toLowerCase();
+    for (let i = 0; i < lower.length; i++) {
+      if (lower[i].indexOf(target) !== -1) return i;
+    }
+  }
+  return -1;
+}
+
+function readSprintLessons_(ss, activeArc) {
   const sheet = getAllowedSheet_(ss, ALLOWED_TABS.SPRINT_LESSONS_LOG);
   if (!sheet) {
     return {
@@ -226,6 +246,7 @@ function readSprintLessons_(ss) {
       missedBankItems: [],
       stickingPointCount: 0,
       stickingPointItems: [],
+      newsItems: [],
       completedLessons: 0,
       totalLessons: 0,
     };
@@ -240,45 +261,91 @@ function readSprintLessons_(ss) {
       missedBankItems: [],
       stickingPointCount: 0,
       stickingPointItems: [],
+      newsItems: [],
       completedLessons: 0,
       totalLessons: 0,
     };
   }
 
   const headers = rows[0];
-  const colCode = Math.max(0, findCol_(headers, ['lesson_code', 'code', 'lesson', 'id']));
+  const exactCode = findExactCol_(headers, ['lesson_code', 'code', 'lesson_id', 'id']);
+  const colCode = exactCode >= 0 ? exactCode : Math.max(0, findCol_(headers, ['lesson_code', 'code']));
   const colTitle = findCol_(headers, ['title', 'topic', 'chapter', 'lesson_title']);
-  const colMaterial = findCol_(headers, ['study_material', 'study material', 'theory', 'guide', 'notes']);
+  const colMaterial = findCol_(headers, ['study_material', 'study material', 'theory', 'guide']);
   const colStatus = findCol_(headers, ['status', 'state']);
   const colAudio = findCol_(headers, ['audio_done', 'audio', 'listened']);
   const colQuiz = findCol_(headers, ['quiz_questions', 'quiz questions', 'questions']);
   const colAnswerKey = findCol_(headers, ['answer_key', 'answer keys', 'rubric', 'answers']);
   const colFeedback = findCol_(headers, ['last_attempt_feedback_and_next_review', 'feedback', 'next_review']);
   const colSticking = findCol_(headers, ['sticking_point', 'sticking point']);
+  const colRemediationUrl = findCol_(headers, ['remediation_url', 'resource_url', 'external_resource']);
 
   const missedBankItems = [];
+  const missedBankQuestions = [];
+  const allMissedQuestions = [];
   const stickingPointItems = [];
+  const newsItems = [];
   let completedLessons = 0;
   let totalLessons = 0;
   let firstPendingLesson = null;
+  let arcMatchedPendingLesson = null;
   let oldestStickingLesson = null;
+  const isBookArc = String(activeArc || '').toLowerCase().indexOf('book') !== -1;
 
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
-    const code = String(r[colCode] || '').trim();
-    if (!code) continue;
+    const rawCode = String(r[colCode] || '').trim();
+    if (!rawCode) continue;
+    const rawTitle = colTitle >= 0 && !isDate_(r[colTitle]) ? String(r[colTitle] || '').trim() : '';
+    const rawMaterialCell = colMaterial >= 0 ? r[colMaterial] : '';
+    const rawMaterial = isDate_(rawMaterialCell) ? '' : String(rawMaterialCell || '').trim();
 
     // Permanent MISSED_BANK: rows
-    if (code.indexOf('MISSED_BANK:') === 0) {
+    if (rawCode.indexOf('MISSED_BANK:') === 0) {
       const statusVal = colStatus >= 0 ? String(r[colStatus] || '').trim().toLowerCase() : '';
+      const rawQ = colQuiz >= 0 ? String(r[colQuiz] || '').trim() : '';
+      let qObj = null;
+      if (rawQ) {
+        try { qObj = JSON.parse(rawQ); } catch (_) {}
+      }
+      if (!qObj || typeof qObj !== 'object') {
+        qObj = {
+          id: rawCode,
+          type: 'open_ended',
+          topic: 'Missed Bank',
+          prompt: colTitle >= 0 ? String(r[colTitle] || rawCode) : rawCode,
+          rubric: colFeedback >= 0 && r[colFeedback] ? String(r[colFeedback]) : 'Review your chapter notes.',
+        };
+      }
+      qObj._missedRowIndex = i + 1;
+      if (!qObj.resource_url && colRemediationUrl >= 0 && r[colRemediationUrl]) {
+        qObj.resource_url = String(r[colRemediationUrl]).trim();
+      }
+      allMissedQuestions.push(qObj);
+
       if (statusVal !== 'resolved' && statusVal !== 'passed') {
         missedBankItems.push({
           rowIndex: i + 1,
-          code: code,
-          prompt: colTitle >= 0 ? String(r[colTitle] || '') : code,
+          code: rawCode,
+          prompt: colTitle >= 0 ? String(r[colTitle] || '') : rawCode,
           feedback: colFeedback >= 0 ? String(r[colFeedback] || '') : '',
         });
+        if (missedBankQuestions.length < 5) {
+          missedBankQuestions.push(qObj);
+        }
       }
+      continue;
+    }
+
+    // Route [N-*] Tech News Pulse rows to newsItems instead of Core Study
+    if (/^\[N[-_]/i.test(rawCode)) {
+      newsItems.push({
+        id: 'sprint-' + (i + 1),
+        code: rawCode,
+        title: rawTitle || 'Tech News Pulse',
+        body: rawMaterial || rawTitle || rawCode,
+        url: '',
+      });
       continue;
     }
 
@@ -289,15 +356,17 @@ function readSprintLessons_(ss) {
 
     const stickingTag = colSticking >= 0 ? String(r[colSticking] || '').trim() : '';
     const hasSticking = Boolean(stickingTag) && !isPassed;
+    const isLongCode = rawCode.length > 32;
 
     const lessonObj = {
       rowIndex: i + 1,
-      code: code,
-      title: colTitle >= 0 ? String(r[colTitle] || code) : code,
-      studyMaterial: colMaterial >= 0 ? String(r[colMaterial] || '').trim() : '',
+      code: isLongCode ? ('Row ' + (i + 1)) : rawCode,
+      title: rawTitle || (isLongCode ? 'Current Lesson' : rawCode),
+      studyMaterial: rawMaterial || (isLongCode ? rawCode : ''),
       status: colStatus >= 0 ? String(r[colStatus] || 'Pending') : 'Pending',
       audio_done: colAudio >= 0 ? toBool_(r[colAudio]) : false,
       sticking_point: stickingTag,
+      remediationUrl: colRemediationUrl >= 0 ? String(r[colRemediationUrl] || '').trim() : '',
       feedback: colFeedback >= 0 ? String(r[colFeedback] || '') : '',
       isDayB: hasSticking,
       rawQuiz: colQuiz >= 0 ? String(r[colQuiz] || '') : '',
@@ -305,24 +374,39 @@ function readSprintLessons_(ss) {
     };
 
     if (hasSticking) {
-      stickingPointItems.push({ code: code, title: lessonObj.title, tag: stickingTag });
+      stickingPointItems.push({ code: lessonObj.code, title: lessonObj.title, tag: stickingTag });
       if (!oldestStickingLesson) oldestStickingLesson = lessonObj;
     }
 
     if (!isPassed && !firstPendingLesson) {
       firstPendingLesson = lessonObj;
     }
+    if (!isPassed && isBookArc && !arcMatchedPendingLesson && /^\[B[-_]/i.test(rawCode)) {
+      arcMatchedPendingLesson = lessonObj;
+    }
   }
 
-  // Day A vs Day B alternation: if open STICKING_POINTs exist and Day B is active
-  // (or >= 3 sticking points cap reached), prioritize oldest unfinished STICKING_POINT.
+  // Day A vs Day B alternation: if open STICKING_POINTs exist and >= 3 cap reached,
+  // prioritize oldest unfinished STICKING_POINT; otherwise prefer active-arc match.
   const selected = (stickingPointItems.length >= 3 && oldestStickingLesson)
     ? oldestStickingLesson
-    : (firstPendingLesson || oldestStickingLesson);
+    : (arcMatchedPendingLesson || firstPendingLesson || oldestStickingLesson);
 
   let quizQuestions = [];
   if (selected) {
     quizQuestions = parseQuizQuestions_(selected.rawQuiz, selected.rawAnswers, selected.isDayB, selected.feedback);
+    // Exam Gate mode ([B-Finisher] or [Px-Block.N]): merge ALL historical MISSED_BANK: questions
+    if (/^\[(B-Finisher|P\d+-Block\.\d+)\]/i.test(selected.code)) {
+      selected.isExamGate = true;
+      const seenIds = {};
+      quizQuestions.forEach(function (q) { seenIds[String(q.id)] = true; });
+      allMissedQuestions.forEach(function (mq) {
+        if (!seenIds[String(mq.id)]) {
+          seenIds[String(mq.id)] = true;
+          quizQuestions.push(mq);
+        }
+      });
+    }
     delete selected.rawQuiz;
     delete selected.rawAnswers;
   }
@@ -332,8 +416,10 @@ function readSprintLessons_(ss) {
     quizQuestions: quizQuestions,
     missedBankCount: missedBankItems.length,
     missedBankItems: missedBankItems.slice(0, 20),
+    missedBankQuestions: missedBankQuestions,
     stickingPointCount: stickingPointItems.length,
     stickingPointItems: stickingPointItems.slice(0, 3),
+    newsItems: newsItems,
     completedLessons: completedLessons,
     totalLessons: totalLessons,
   };
@@ -389,6 +475,7 @@ function writeSprintAttempt_(ss, info) {
   const colAudio = findCol_(headers, ['audio_done', 'audio', 'listened']);
   const colFeedback = findCol_(headers, ['last_attempt_feedback_and_next_review', 'feedback', 'next_review']);
   const colSticking = findCol_(headers, ['sticking_point', 'sticking point']);
+  const colRemediationUrl = findCol_(headers, ['remediation_url', 'resource_url', 'external_resource']);
 
   const failedIds = info.answers
     .filter(function (a) { return Number(a.score) < 1; })
@@ -410,6 +497,7 @@ function writeSprintAttempt_(ss, info) {
   }
 
   // Append permanent MISSED_BANK: rows for any item scoring < 1.0
+  const colQuiz = findCol_(headers, ['quiz_questions', 'quiz questions', 'questions']);
   let missedAdded = 0;
   info.answers.forEach(function (a) {
     if (Number(a.score) < 1) {
@@ -417,6 +505,7 @@ function writeSprintAttempt_(ss, info) {
       row[0] = 'MISSED_BANK:' + info.lessonCode + ':' + a.question_id;
       if (headers.length > 1) row[1] = a.prompt || '';
       if (colStatus >= 0) row[colStatus] = 'Open';
+      if (colQuiz >= 0 && a.question) row[colQuiz] = JSON.stringify(a.question);
       if (colFeedback >= 0) row[colFeedback] = info.nowIso + ' | Selected: ' + JSON.stringify(a.selected_ids || []);
       sheet.appendRow(row);
       missedAdded++;
@@ -424,6 +513,25 @@ function writeSprintAttempt_(ss, info) {
   });
 
   return { missedAdded: missedAdded };
+}
+
+function resolveMissedBankItems_(ss, answers, nowIso) {
+  const sheet = getAllowedSheet_(ss, ALLOWED_TABS.SPRINT_LESSONS_LOG);
+  if (!sheet) return { missedAdded: 0, resolvedCount: 0 };
+  const headers = sheet.getDataRange().getValues()[0];
+  const colStatus = findCol_(headers, ['status', 'state']);
+  const colFeedback = findCol_(headers, ['last_attempt_feedback_and_next_review', 'feedback', 'next_review']);
+
+  let resolvedCount = 0;
+  answers.forEach(function (a) {
+    const rowIdx = Number(a.missedRowIndex) || 0;
+    if (rowIdx >= 2 && Number(a.score) >= 1) {
+      if (colStatus >= 0) sheet.getRange(rowIdx, colStatus + 1).setValue('Resolved');
+      if (colFeedback >= 0) sheet.getRange(rowIdx, colFeedback + 1).setValue(nowIso + ' | Resolved in Drill');
+      resolvedCount++;
+    }
+  });
+  return { missedAdded: 0, resolvedCount: resolvedCount };
 }
 
 function writePrimerAttempt_(ss, info) {
@@ -448,6 +556,19 @@ function writePrimerAttempt_(ss, info) {
 /* Streak_Goals: (Study and Duolingo rows only)                               */
 /* -------------------------------------------------------------------------- */
 
+function parseStreakNum_(row) {
+  for (let c = 1; c < row.length; c++) {
+    const val = row[c];
+    if (isDate_(val)) continue;
+    if (typeof val === 'number' && isFinite(val) && val >= 0 && val < 10000) {
+      return Math.floor(val);
+    }
+    const s = String(val || '').trim();
+    if (/^\d{1,4}$/.test(s)) return Number(s);
+  }
+  return 0;
+}
+
 function readStreakGoals_(ss) {
   const sheet = getAllowedSheet_(ss, ALLOWED_TABS.STREAK_GOALS);
   if (!sheet) return { studyStreak: 0, duolingoStreak: 0, duolingoDoneToday: false };
@@ -458,9 +579,9 @@ function readStreakGoals_(ss) {
   for (let i = 0; i < rows.length; i++) {
     const label = String(rows[i][0] || '').trim().toLowerCase();
     if (label === 'study') {
-      out.studyStreak = Number(rows[i][1]) || 0;
+      out.studyStreak = parseStreakNum_(rows[i]);
     } else if (label === 'duolingo') {
-      out.duolingoStreak = Number(rows[i][1]) || 0;
+      out.duolingoStreak = parseStreakNum_(rows[i]);
       out.duolingoDoneToday = toBool_(rows[i][2]);
     }
   }
@@ -512,6 +633,17 @@ function resolveNotebookUrl_(rawUrls, activeArc, currentLesson) {
     if (map[activeArc]) return map[activeArc];
   } catch (_) {}
   return fallback;
+}
+
+function resolveUrlByKey_(rawUrls, key, fallback) {
+  if (!rawUrls) return fallback || 'https://notebooklm.google.com/';
+  const s = String(rawUrls).trim();
+  if (s.indexOf('http') === 0) return s.split(/\s+/)[0];
+  try {
+    const map = JSON.parse(s);
+    if (map[key]) return map[key];
+  } catch (_) {}
+  return fallback || 'https://notebooklm.google.com/';
 }
 
 function resolveMediaSlot_(gemini) {
@@ -632,6 +764,96 @@ function jsonResponse_(obj) {
   return ContentService
     .createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+function isDate_(val) {
+  if (Object.prototype.toString.call(val) === '[object Date]') return true;
+  const s = String(val || '').trim();
+  return /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+\d{4}/.test(s);
+}
+
+/**
+ * Non-destructive 1-click initializer: run once from Apps Script editor
+ * so `Short_Primers`, missing `Sprint_Lessons_Log` columns (`Lesson_Code`,
+ * `Study_Material`), and `Gemini_Updated_Data` keys exist deterministically.
+ */
+const STUDYHUB_CONTRACT = {
+  version: '2026-12-19',
+  tabs: {
+    Sprint_Lessons_Log: 'Lesson_Code ([B-Ch.N], [B-Ext.1], [B-Finisher], [BP-D.N], [P1-D.N], [TP-D.N]), Title, Study_Material (1500-2500w Markdown, theme/metaphor, emoji headings, > callouts, comparison table, ```mermaid), Status (Pending|Passed|STICKING_POINT), Audio_Done, Quiz_Questions (5-10 JSON: single_select, multi_select, open_ended with rubric), Remediation_URL',
+    Short_Primers: 'Primer_Code ([Primer-N]), Title, Summary, Study_Material (Markdown+Mermaid, zero internal/work project specifics), Status, Quiz_Questions (5-10 JSON)',
+    Gemini_Updated_Data: '[Owner: Standard_Study] keys: Study_Media_Recommendations, Primer_Media_Recommendations (instructional/whiteboard tech videos only, NO founder-hype podcasts), Tech_News_Digest (JSON array), Primer_Notebook_URL, News_Notebook_URL',
+    Tech_Curriculum_Tracker: 'Course, Provider, Next_Chunk ([DLAI-x.y]), URL, Status (In Progress|Ongoing|Completed)',
+  },
+  rules: [
+    'Never put paragraphs in Lesson_Code; keep Lesson_Code short.',
+    'Quiz_Questions must always be a valid JSON array of 5 or 10 items (never plain-text numbered lists).',
+    'Start NotebookLM source docs with "# TITLE: [<Lesson_Code>] Weak Spots — <Topic>".',
+    'For [B-Finisher] / [Px-Block.N], focus Study_Material on all historical MISSED_BANK: items.',
+  ],
+};
+
+function setupStudyHubTabs() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  // 1. Ensure Sprint_Lessons_Log has Lesson_Code & Study_Material columns
+  const sprintSheet = getAllowedSheet_(ss, ALLOWED_TABS.SPRINT_LESSONS_LOG);
+  if (sprintSheet) {
+    const lastCol = sprintSheet.getLastColumn();
+    const headers = lastCol > 0 ? sprintSheet.getRange(1, 1, 1, lastCol).getValues()[0] : [];
+    const lower = headers.map(function (h) { return String(h || '').trim().toLowerCase(); });
+    if (lower.indexOf('lesson_code') === -1) {
+      sprintSheet.getRange(1, headers.length + 1).setValue('Lesson_Code');
+      headers.push('Lesson_Code');
+    }
+    if (lower.indexOf('study_material') === -1) {
+      sprintSheet.getRange(1, headers.length + 1).setValue('Study_Material');
+    }
+  }
+
+  // 2. Ensure Short_Primers tab exists with exact headers
+  let primerSheet = ss.getSheetByName(ALLOWED_TABS.SHORT_PRIMERS);
+  if (!primerSheet) {
+    primerSheet = ss.insertSheet(ALLOWED_TABS.SHORT_PRIMERS);
+    primerSheet.appendRow([
+      'Primer_Code',
+      'Title',
+      'Summary',
+      'Study_Material',
+      'Status',
+      'Quiz_Questions',
+      'Last_Attempt_Feedback_And_Next_Review',
+    ]);
+  }
+
+  // 3. Ensure Gemini_Updated_Data has [Owner: Standard_Study] media & news keys
+  const geminiSheet = getAllowedSheet_(ss, ALLOWED_TABS.GEMINI_UPDATED_DATA);
+  if (geminiSheet) {
+    const rows = geminiSheet.getDataRange().getValues();
+    const existingKeys = {};
+    for (let i = 0; i < rows.length; i++) {
+      const k = String(rows[i][0] || '').trim();
+      if (k) existingKeys[k] = true;
+    }
+    const requiredKeys = [
+      ['Study_Media_Recommendations', '[]', '[Owner: Standard_Study]'],
+      ['Primer_Media_Recommendations', '[]', '[Owner: Standard_Study]'],
+      ['Tech_News_Digest', '[]', '[Owner: Standard_Study]'],
+      ['StudyHub_Contract', JSON.stringify(STUDYHUB_CONTRACT), '[Owner: Standard_Study]'],
+    ];
+    requiredKeys.forEach(function (entry) {
+      if (!existingKeys[entry[0]]) {
+        geminiSheet.appendRow(entry);
+      } else if (entry[0] === 'StudyHub_Contract') {
+        for (let r = 0; r < rows.length; r++) {
+          if (String(rows[r][0] || '').trim() === 'StudyHub_Contract') {
+            geminiSheet.getRange(r + 1, 2).setValue(entry[1]);
+            break;
+          }
+        }
+      }
+    });
+  }
 }
 
 function toBool_(val) {

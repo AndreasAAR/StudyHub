@@ -108,7 +108,13 @@
       display: flex;
       flex-direction: column;
       gap: 2px;
+      border: 1px solid transparent;
+      color: inherit;
+      text-align: left;
     }
+    button.metric { cursor: pointer; }
+    button.metric.drill-ready { border-color: rgba(245, 158, 11, 0.45); }
+    button.metric.drill-ready:active { transform: scale(0.97); }
 
     .metric-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
     .metric-value { font-size: 17px; font-weight: 700; }
@@ -322,12 +328,149 @@
       background: #000;
     }
     .mermaid-wrap {
-      margin-top: 10px;
+      margin: 14px 0;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      overflow-x: auto;
+      position: relative;
+      cursor: zoom-in;
+    }
+    .mermaid-expand-btn {
+      position: sticky;
+      left: 0;
+      float: right;
+      margin-bottom: 6px;
+      z-index: 2;
+    }
+    .mermaid-lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.94);
+      z-index: 80;
+      display: flex;
+      flex-direction: column;
+      padding: calc(12px + var(--safe-top)) 12px calc(16px + var(--safe-bottom));
+      gap: 10px;
+    }
+    .mermaid-lightbox-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .mermaid-lightbox-stage {
+      flex: 1;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-x pan-y pinch-zoom;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: flex-start;
+    }
+    .mermaid-lightbox-inner {
+      transform-origin: top left;
+      transition: transform 0.15s ease;
+    }
+    .mermaid-lightbox-inner svg {
+      max-width: none !important;
+      height: auto !important;
+    }
+    .theory-article {
+      font-size: 16.5px;
+      line-height: 1.7;
+      color: var(--text);
+    }
+    .theory-article h1, .theory-article h2, .theory-article h3 {
+      margin: 18px 0 8px;
+      line-height: 1.3;
+      color: var(--accent);
+    }
+    .theory-article h1 { font-size: 20px; }
+    .theory-article h2 {
+      font-size: 18px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+    .theory-article h3 { font-size: 16px; color: #e2e8f0; }
+    .theory-article p { margin: 0 0 12px; }
+    .theory-article ul { margin: 0 0 12px; padding-left: 20px; }
+    .theory-article li { margin-bottom: 6px; }
+    .theory-article code {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 1px 6px;
+      font-size: 14px;
+    }
+    .theory-article pre {
       background: #0f172a;
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 10px;
+      padding: 12px;
       overflow-x: auto;
+      font-size: 13.5px;
+      margin: 10px 0 14px;
+    }
+    .theory-article pre code { border: none; padding: 0; background: transparent; }
+    .theory-callout {
+      background: rgba(56, 189, 248, 0.1);
+      border-left: 4px solid var(--accent);
+      border-radius: 0 10px 10px 0;
+      padding: 12px 14px;
+      margin: 12px 0;
+      font-size: 15.5px;
+    }
+    .theory-callout.warn {
+      background: var(--warn-bg);
+      border-left-color: var(--warn);
+    }
+    .theory-callout.tip {
+      background: var(--success-bg);
+      border-left-color: var(--success);
+    }
+    .theory-table-wrap {
+      overflow-x: auto;
+      margin: 12px 0;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .theory-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      text-align: left;
+    }
+    .theory-table th, .theory-table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .theory-table th {
+      background: var(--surface-2);
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .theory-toc {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .toc-pill {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
     }
 
     .modal-backdrop {
@@ -380,10 +523,10 @@
           <span class="metric-label">Arc %</span>
           <span class="metric-value" id="metricArcPct">0%</span>
         </div>
-        <div class="metric">
-          <span class="metric-label">Missed Bank</span>
+        <button class="metric" id="missedBankDrillBtn" type="button" title="Tap to drill unresolved Missed Bank items">
+          <span class="metric-label">Missed Bank ↗</span>
           <span class="metric-value" id="metricMissed">0</span>
-        </div>
+        </button>
         <div class="metric">
           <span class="metric-label">Sticking Pts</span>
           <span class="metric-value" id="metricSticking">0/3</span>
@@ -437,16 +580,40 @@
           </span>
         </label>
 
+        <button class="btn btn-secondary hidden" id="openCoreTheoryBtn" type="button">
+          📖 Read Deep-Dive Theory
+        </button>
+
         <button class="btn btn-primary" id="startQuizBtn" type="button">
           Start Lesson Quiz
         </button>
 
-        <div class="hidden" id="coreTheorySection" style="border-top:1px solid var(--border);padding-top:14px;display:flex;flex-direction:column;gap:8px;">
-          <div class="meta-row" style="justify-content:space-between;">
-            <span class="metric-label">Lesson Theory / Study Guide</span>
-            <button class="icon-btn" id="toggleCoreTheoryBtn" type="button">Read Theory</button>
-          </div>
-          <div class="rubric-box hidden" id="coreTheoryBody" style="white-space:pre-wrap;"></div>
+        <button class="btn btn-success hidden" id="completeProjectBtn" type="button">
+          ✓ Mark Build Milestone Complete
+        </button>
+
+        <!-- Remediation Checkoffs (shown on Day B / Sticking Points) -->
+        <div class="hidden" id="remediationBox" style="border-top:1px solid var(--border);padding-top:14px;display:flex;flex-direction:column;gap:8px;">
+          <span class="metric-label">Remediation Checkoffs (Missed Concepts)</span>
+          <label class="checkbox-row" for="remediationComicCheckbox">
+            <input type="checkbox" id="remediationComicCheckbox" />
+            <span class="checkbox-label">NotebookLM Comic</span>
+          </label>
+          <label class="checkbox-row" for="remediationSlidesCheckbox">
+            <input type="checkbox" id="remediationSlidesCheckbox" />
+            <span class="checkbox-label">NotebookLM Slides</span>
+          </label>
+          <label class="checkbox-row" for="remediationVideoCheckbox">
+            <input type="checkbox" id="remediationVideoCheckbox" />
+            <span class="checkbox-label">Video (NotebookLM / External)</span>
+          </label>
+          <label class="checkbox-row" for="weakAudioCheckbox">
+            <input type="checkbox" id="weakAudioCheckbox" />
+            <span class="checkbox-label">Weak-Spot Audio (NotebookLM)</span>
+          </label>
+          <a class="btn btn-secondary hidden" id="remediationLinkBtn" href="#" target="_blank" rel="noopener noreferrer">
+            Open External Resource ↗
+          </a>
         </div>
 
         <div class="hidden" id="coreMediaSection" style="border-top:1px solid var(--border);padding-top:14px;display:flex;flex-direction:column;gap:8px;">
@@ -470,17 +637,25 @@
         <h1 class="chapter-heading" id="primerHeading">Short Primer</h1>
         <p class="muted-text" id="primerSummary"></p>
 
+        <a class="btn btn-secondary" id="primerNotebookLmBtn" href="https://notebooklm.google.com/" target="_blank" rel="noopener noreferrer">
+          Open NotebookLM ↗
+        </a>
+
+        <label class="checkbox-row" for="primerAudioDoneCheckbox">
+          <input type="checkbox" id="primerAudioDoneCheckbox" />
+          <span>
+            <span class="checkbox-label">Listened to Primer Audio</span>
+            <span class="checkbox-sub">Saved locally on this device</span>
+          </span>
+        </label>
+
+        <button class="btn btn-secondary hidden" id="openPrimerTheoryBtn" type="button">
+          📖 Read Primer Theory
+        </button>
+
         <button class="btn btn-primary" id="startPrimerQuizBtn" type="button">
           Start Primer Quiz
         </button>
-
-        <div class="hidden" id="primerTheorySection" style="border-top:1px solid var(--border);padding-top:14px;display:flex;flex-direction:column;gap:8px;">
-          <div class="meta-row" style="justify-content:space-between;">
-            <span class="metric-label">Primer Theory &amp; Principles</span>
-            <button class="icon-btn" id="togglePrimerTheoryBtn" type="button">Read Theory</button>
-          </div>
-          <div class="rubric-box hidden" id="primerTheoryBody" style="white-space:pre-wrap;"></div>
-        </div>
 
         <div class="hidden" id="primerMediaSection" style="border-top:1px solid var(--border);padding-top:14px;display:flex;flex-direction:column;gap:8px;">
           <span class="metric-label">Primer Watch &amp; Listen</span>
@@ -495,8 +670,24 @@
           <span class="pill">Tech News Digest</span>
         </div>
         <h1 class="chapter-heading">Tech News &amp; Industry Pulse</h1>
+        <a class="btn btn-secondary" id="newsNotebookLmBtn" href="https://notebooklm.google.com/" target="_blank" rel="noopener noreferrer">
+          Open News Roundup NotebookLM ↗
+        </a>
         <p class="muted-text" id="newsEmptyMsg">No news items loaded yet.</p>
         <div id="newsList" style="display:flex;flex-direction:column;gap:12px;"></div>
+      </section>
+
+      <!-- Full-Screen Theory Reader View -->
+      <section class="card hidden" id="readerView">
+        <div class="meta-row" style="justify-content:space-between;">
+          <span class="pill accent" id="readerCodePill">[Theory]</span>
+          <span class="pill" id="readerReadTimePill">~3 min read</span>
+        </div>
+        <h1 class="chapter-heading" id="readerTitle">Study Guide</h1>
+        <div class="theory-toc hidden" id="readerToc"></div>
+        <article class="theory-article" id="readerBody"></article>
+        <button class="btn btn-primary" id="readerStartQuizBtn" type="button">Start Quiz →</button>
+        <button class="btn btn-secondary" id="readerBackBtn" type="button">← Back</button>
       </section>
 
       <!-- One-Card-Per-Screen Quiz -->
@@ -524,6 +715,24 @@
         <div class="feedback-box hidden" id="feedbackBox">
           <div class="feedback-title" id="feedbackTitle"></div>
           <div id="feedbackExplanation"></div>
+          <div class="hidden" id="questionRemediationChecks" style="margin-top:10px;display:flex;flex-direction:column;gap:6px;">
+            <span class="metric-label">Remediation Checkoff</span>
+            <label class="checkbox-row" for="qComicCheck" style="padding:9px 12px;">
+              <input type="checkbox" id="qComicCheck" />
+              <span class="checkbox-label" style="font-size:14px;">NotebookLM Comic</span>
+            </label>
+            <label class="checkbox-row" for="qSlidesCheck" style="padding:9px 12px;">
+              <input type="checkbox" id="qSlidesCheck" />
+              <span class="checkbox-label" style="font-size:14px;">NotebookLM Slides</span>
+            </label>
+            <label class="checkbox-row" for="qVideoCheck" style="padding:9px 12px;">
+              <input type="checkbox" id="qVideoCheck" />
+              <span class="checkbox-label" style="font-size:14px;">Video (NotebookLM / External)</span>
+            </label>
+          </div>
+          <a class="btn btn-secondary hidden" id="questionResourceBtn" href="#" target="_blank" rel="noopener noreferrer" style="margin-top:10px;">
+            Open External Resource ↗
+          </a>
         </div>
 
         <button class="btn btn-primary hidden" id="checkAnswerBtn" type="button">Check Answer</button>
@@ -542,6 +751,21 @@
         <button class="btn btn-secondary" id="retakeQuizBtn" type="button">Retake Quiz</button>
       </section>
     </main>
+  </div>
+
+  <!-- Full-Screen Mermaid Zoom Modal -->
+  <div class="mermaid-lightbox hidden" id="mermaidModal">
+    <div class="mermaid-lightbox-bar">
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button class="icon-btn" id="mmdZoomOutBtn" type="button">−</button>
+        <span class="pill" id="mmdZoomLabel">150%</span>
+        <button class="icon-btn" id="mmdZoomInBtn" type="button">+</button>
+      </div>
+      <button class="icon-btn" id="mmdCloseBtn" type="button">✕ Close</button>
+    </div>
+    <div class="mermaid-lightbox-stage">
+      <div class="mermaid-lightbox-inner" id="mermaidModalInner"></div>
+    </div>
   </div>
 
   <!-- Settings Modal -->
@@ -571,6 +795,7 @@
         DRAFT_STATE: 'studyhub_draft_state',
         SYNC_QUEUE: 'studyhub_sync_queue',
         NEWS_READ: 'studyhub_news_read',
+        REMEDIATION: 'studyhub_remediation',
       };
 
       const DEMO_DATA = {
@@ -583,8 +808,8 @@
         mediaSlot: '[M-1/3]',
         notebookUrl: 'https://notebooklm.google.com/',
         mediaRecommendations: [
-          { kind: 'video', title: 'Evaluating LLM Systems in Practice', url: 'https://www.youtube.com/', duration: '18m' },
-          { kind: 'podcast', title: 'Latent Space: Evals & Benchmarks', url: 'https://open.spotify.com/', duration: '42m' },
+          { kind: 'video', title: "Give Me 44 Minutes, I'll Make System Design Click Forever", url: 'https://www.youtube.com/watch?v=AhPWujejHCs', duration: '44m' },
+          { kind: 'video', title: 'Evaluating LLM Systems in Practice (Whiteboard)', url: 'https://www.youtube.com/', duration: '18m' },
         ],
         managedCourses: [
           { course: 'Building Agentic RAG with LlamaIndex', provider: 'DeepLearning.AI', nextChunk: '[DLAI-1.2]', url: 'https://learn.deeplearning.ai/', status: 'In Progress' },
@@ -686,14 +911,31 @@
             { kind: 'podcast', title: 'Data Engineering Podcast: Lakehouse Patterns', url: 'https://open.spotify.com/', duration: '45m' },
           ],
         },
-        missedBank: { count: 2, items: [] },
+        missedBank: {
+          count: 2,
+          items: [],
+          questions: [
+            {
+              id: 'mb-1',
+              type: 'single_select',
+              topic: 'Missed Bank',
+              prompt: 'Why is perplexity not directly comparable across models with different tokenizers?',
+              options: [
+                { id: 'a', text: 'Perplexity is normalized per token, so vocabulary size changes token count.' },
+                { id: 'b', text: 'Perplexity only measures GPU memory bandwidth.' },
+              ],
+              correct_ids: ['a'],
+              explanation: 'Different tokenizers split text into different numbers of tokens.',
+            },
+          ],
+        },
         stickingPoints: { count: 1, items: [] },
         habits: { studyStreak: 4, duolingoStreak: 12, duolingoDoneToday: false },
         currentLesson: {
           rowIndex: 2,
           code: '[B-Ch.3]',
           title: 'Evaluation Methodology & Benchmarks',
-          studyMaterial: 'Key Mental Models:\n1. Perplexity depends on token granularity — never compare raw perplexity across models with different tokenizers.\n2. Benchmark contamination breaks static trivia evals; prefer private holdouts and functional task outcomes.\n3. Exact Eval (unit tests) vs. AI-as-a-Judge: deterministic & cheap vs. nuanced & calibration-heavy (watch position, verbosity, and self-preference bias).',
+          studyMaterial: '## Core Mental Models\n\n### 1. Perplexity & Tokenization\n**Perplexity** measures how surprised a language model is by a sequence, defined as exponentiated cross-entropy per token. Because it is normalized *per token*, comparing raw perplexity across two models with different tokenizers (e.g., BPE 32k vs. 128k) is invalid unless you normalize to **bits per byte (BPB)**.\n\n### 2. Benchmark Contamination\nStatic public benchmarks leak into web-scale pretraining corpora. Mitigations:\n- **Private holdouts:** Evaluate on fresh or gated test sets.\n- **Overlap checks:** Run n-gram and embedding similarity checks against training data.\n- **Functional evals:** Test end-to-end task execution rather than static trivia recall.\n\n### 3. Exact Eval vs. AI-as-a-Judge\n- **Exact Eval:** Deterministic unit tests, regex, schema checks — fast, cheap, zero variance, but brittle on open-ended prose.\n- **AI-as-a-Judge:** Scales to nuanced rubrics (helpfulness, tone, groundedness), but introduces **position bias**, **verbosity bias**, and **self-preference bias**.\n\n```mermaid\nflowchart LR\n  A[Model Output] --> B{Deterministic?}\n  B -->|Yes| C[Exact Eval / Unit Test]\n  B -->|No| D[AI-as-a-Judge + Human Calibration]\n```',
           status: 'Pending',
           audio_done: false,
           isDayB: false,
@@ -781,6 +1023,7 @@
       const el = {
         arcTitle: document.getElementById('arcTitle'),
         metricArcPct: document.getElementById('metricArcPct'),
+        missedBankDrillBtn: document.getElementById('missedBankDrillBtn'),
         metricMissed: document.getElementById('metricMissed'),
         metricSticking: document.getElementById('metricSticking'),
         metricStreak: document.getElementById('metricStreak'),
@@ -806,15 +1049,26 @@
         startPrimerQuizBtn: document.getElementById('startPrimerQuizBtn'),
         coreMediaSection: document.getElementById('coreMediaSection'),
         coreMediaList: document.getElementById('coreMediaList'),
-        coreTheorySection: document.getElementById('coreTheorySection'),
-        toggleCoreTheoryBtn: document.getElementById('toggleCoreTheoryBtn'),
-        coreTheoryBody: document.getElementById('coreTheoryBody'),
+        openCoreTheoryBtn: document.getElementById('openCoreTheoryBtn'),
         managedCoursesSection: document.getElementById('managedCoursesSection'),
         managedCoursesList: document.getElementById('managedCoursesList'),
-        primerTheorySection: document.getElementById('primerTheorySection'),
-        togglePrimerTheoryBtn: document.getElementById('togglePrimerTheoryBtn'),
-        primerTheoryBody: document.getElementById('primerTheoryBody'),
+        openPrimerTheoryBtn: document.getElementById('openPrimerTheoryBtn'),
         primerMediaSection: document.getElementById('primerMediaSection'),
+        primerMediaList: document.getElementById('primerMediaList'),
+        readerView: document.getElementById('readerView'),
+        readerCodePill: document.getElementById('readerCodePill'),
+        readerReadTimePill: document.getElementById('readerReadTimePill'),
+        readerTitle: document.getElementById('readerTitle'),
+        readerToc: document.getElementById('readerToc'),
+        readerBody: document.getElementById('readerBody'),
+        readerStartQuizBtn: document.getElementById('readerStartQuizBtn'),
+        readerBackBtn: document.getElementById('readerBackBtn'),
+        mermaidModal: document.getElementById('mermaidModal'),
+        mermaidModalInner: document.getElementById('mermaidModalInner'),
+        mmdZoomInBtn: document.getElementById('mmdZoomInBtn'),
+        mmdZoomOutBtn: document.getElementById('mmdZoomOutBtn'),
+        mmdZoomLabel: document.getElementById('mmdZoomLabel'),
+        mmdCloseBtn: document.getElementById('mmdCloseBtn'),
         primerMediaList: document.getElementById('primerMediaList'),
         lessonCodePill: document.getElementById('lessonCodePill'),
         dayModePill: document.getElementById('dayModePill'),
@@ -824,7 +1078,21 @@
         notebookLmBtn: document.getElementById('notebookLmBtn'),
         audioDoneCheckbox: document.getElementById('audioDoneCheckbox'),
         audioDoneLabel: document.getElementById('audioDoneLabel'),
+        remediationBox: document.getElementById('remediationBox'),
+        remediationComicCheckbox: document.getElementById('remediationComicCheckbox'),
+        remediationSlidesCheckbox: document.getElementById('remediationSlidesCheckbox'),
+        remediationVideoCheckbox: document.getElementById('remediationVideoCheckbox'),
+        weakAudioCheckbox: document.getElementById('weakAudioCheckbox'),
+        remediationLinkBtn: document.getElementById('remediationLinkBtn'),
+        primerNotebookLmBtn: document.getElementById('primerNotebookLmBtn'),
+        primerAudioDoneCheckbox: document.getElementById('primerAudioDoneCheckbox'),
+        newsNotebookLmBtn: document.getElementById('newsNotebookLmBtn'),
+        questionRemediationChecks: document.getElementById('questionRemediationChecks'),
+        qComicCheck: document.getElementById('qComicCheck'),
+        qSlidesCheck: document.getElementById('qSlidesCheck'),
+        qVideoCheck: document.getElementById('qVideoCheck'),
         startQuizBtn: document.getElementById('startQuizBtn'),
+        completeProjectBtn: document.getElementById('completeProjectBtn'),
         quizView: document.getElementById('quizView'),
         quizCounter: document.getElementById('quizCounter'),
         quizTypeBadge: document.getElementById('quizTypeBadge'),
@@ -840,6 +1108,7 @@
         feedbackBox: document.getElementById('feedbackBox'),
         feedbackTitle: document.getElementById('feedbackTitle'),
         feedbackExplanation: document.getElementById('feedbackExplanation'),
+        questionResourceBtn: document.getElementById('questionResourceBtn'),
         checkAnswerBtn: document.getElementById('checkAnswerBtn'),
         nextQuestionBtn: document.getElementById('nextQuestionBtn'),
         backToChapterBtn: document.getElementById('backToChapterBtn'),
@@ -972,15 +1241,24 @@
 
       /* --------------------------- Data Load --------------------------- */
 
+      function normalizeApiUrl(raw) {
+        const val = String(raw || '').trim();
+        if (!val) return '';
+        if (/^AKfycb[a-zA-Z0-9_-]+$/.test(val)) {
+          return 'https://script.google.com/macros/s/' + val + '/exec';
+        }
+        return val;
+      }
+
       async function loadData() {
         const params = new URLSearchParams(window.location.search);
         const paramApi = params.get('api');
         const paramToken = params.get('token');
         if (paramApi) {
-          state.apiUrl = paramApi.trim();
+          state.apiUrl = normalizeApiUrl(paramApi);
           localStorage.setItem(STORAGE_KEYS.API_URL, state.apiUrl);
         } else {
-          state.apiUrl = (localStorage.getItem(STORAGE_KEYS.API_URL) || '').trim();
+          state.apiUrl = normalizeApiUrl(localStorage.getItem(STORAGE_KEYS.API_URL));
         }
         if (paramToken) {
           state.apiToken = paramToken.trim();
@@ -1043,6 +1321,9 @@
 
       function activeQuestions() {
         if (!state.data) return [];
+        if (state.activeMode === 'missed_drill') {
+          return (state.data.missedBank && state.data.missedBank.questions) || [];
+        }
         if (state.activeMode === 'primer') {
           return (state.data.shortPrimers && state.data.shortPrimers.quizQuestions) || [];
         }
@@ -1097,11 +1378,15 @@
         const pct = Math.max(0, Math.min(100, Number(d.progressPct) || 0));
         const missed = (d.missedBank && d.missedBank.count) || 0;
         const sticking = (d.stickingPoints && d.stickingPoints.count) || 0;
-        const streak = (d.habits && d.habits.studyStreak) || 0;
+        const rawStreak = Number(d.habits && d.habits.studyStreak) || 0;
+        const streak = (rawStreak >= 0 && rawStreak < 10000) ? rawStreak : 0;
 
         el.arcTitle.textContent = d.activeArc || 'Study Hub';
         el.metricArcPct.textContent = pct + '%';
         el.metricMissed.textContent = String(missed);
+        const hasDrill = Boolean(d.missedBank && Array.isArray(d.missedBank.questions) && d.missedBank.questions.length > 0);
+        el.missedBankDrillBtn.classList.toggle('drill-ready', hasDrill);
+        el.missedBankDrillBtn.disabled = !hasDrill;
         el.metricSticking.textContent = sticking + '/3';
         el.metricStreak.textContent = streak + 'd';
         el.arcProgressBar.style.width = pct + '%';
@@ -1112,12 +1397,24 @@
         const lesson = d.currentLesson;
         el.bookTitle.textContent = d.activeBookPipeline || d.activeArc || 'Study Pipeline';
 
+        const isProject = lesson && /^\[(BP|TP)-D\.\d+\]/i.test(String(lesson.code || ''));
         if (lesson) {
-          el.lessonCodePill.textContent = lesson.code;
-          el.dayModePill.textContent = lesson.isDayB ? 'Day B · Failed-Only Recap' : 'Day A · Forward Lesson';
-          el.dayModePill.className = 'pill ' + (lesson.isDayB ? 'warn' : '');
+          const codeText = String(lesson.code || '').trim();
+          el.lessonCodePill.textContent = codeText.length > 28 ? (codeText.slice(0, 26) + '…') : codeText;
+          if (lesson.isExamGate) {
+            el.dayModePill.textContent = 'Exam Gate · All Historical Misses';
+            el.dayModePill.className = 'pill warn';
+          } else if (isProject) {
+            el.dayModePill.textContent = 'Project Sprint · Build & Verify';
+            el.dayModePill.className = 'pill accent';
+          } else {
+            el.dayModePill.textContent = lesson.isDayB ? 'Day B · Failed-Only Recap' : 'Day A · Forward Lesson';
+            el.dayModePill.className = 'pill ' + (lesson.isDayB ? 'warn' : '');
+          }
           el.chapterHeading.textContent = lesson.title || lesson.code;
-          el.audioDoneLabel.textContent = 'Listened to ' + lesson.code;
+          el.audioDoneLabel.textContent = codeText.length > 28
+            ? 'Listened to Current Lesson'
+            : ('Listened to ' + codeText);
         } else {
           el.lessonCodePill.textContent = 'All Caught Up';
           el.dayModePill.textContent = 'Complete';
@@ -1137,10 +1434,168 @@
         const qCount = Array.isArray(d.quizQuestions) ? d.quizQuestions.length : 0;
         el.startQuizBtn.disabled = qCount === 0;
         el.startQuizBtn.textContent = qCount > 0 ? ('Start Lesson Quiz (' + qCount + ')') : 'No Questions Loaded';
+        el.startQuizBtn.classList.toggle('hidden', isProject && qCount === 0);
+        el.completeProjectBtn.classList.toggle('hidden', !(isProject && qCount === 0));
 
-        renderTheoryDrawer(el.coreTheorySection, el.coreTheoryBody, el.toggleCoreTheoryBtn, lesson && lesson.studyMaterial);
+        updateTheoryButton(el.openCoreTheoryBtn, lesson && lesson.studyMaterial, 'Read Deep-Dive Theory');
+        renderRemediation(lesson);
         renderMediaList(el.coreMediaList, el.coreMediaSection, d.mediaRecommendations);
         renderManagedCourses(d.managedCourses);
+      }
+
+      function renderRemediation(lesson) {
+        const d = state.data;
+        const show = Boolean((lesson && lesson.isDayB) || (d.stickingPoints && d.stickingPoints.count > 0) || (d.missedBank && d.missedBank.count > 0));
+        el.remediationBox.classList.toggle('hidden', !show);
+        if (!show) return;
+        const saved = readJsonStorage(STORAGE_KEYS.REMEDIATION, {});
+        const code = (lesson && lesson.code) || 'default';
+        const entry = saved[code] || {};
+        el.remediationComicCheckbox.checked = Boolean(entry.comic);
+        el.remediationSlidesCheckbox.checked = Boolean(entry.slides);
+        el.remediationVideoCheckbox.checked = Boolean(entry.video);
+        el.weakAudioCheckbox.checked = Boolean(entry.weakAudio);
+        if (lesson && lesson.remediationUrl) {
+          el.remediationLinkBtn.href = lesson.remediationUrl;
+          el.remediationLinkBtn.classList.remove('hidden');
+        } else {
+          el.remediationLinkBtn.classList.add('hidden');
+        }
+      }
+
+      function isDateLikeText(text) {
+        return /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+\d{4}/.test(text);
+      }
+
+      function updateTheoryButton(btnEl, text, baseLabel) {
+        const clean = String(text || '').trim();
+        if (!clean || isDateLikeText(clean)) {
+          btnEl.classList.add('hidden');
+          return;
+        }
+        const words = clean.split(/\s+/).filter(Boolean).length;
+        const mins = Math.max(1, Math.round(words / 200));
+        btnEl.textContent = '📖 ' + baseLabel + ' (~' + mins + ' min)';
+        btnEl.classList.remove('hidden');
+      }
+
+      function escapeHtml(str) {
+        return str
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function renderMarkdownSegment(text) {
+        const lines = text.split(/\r?\n/);
+        const html = [];
+        let listTag = '';
+        let inCode = false;
+        let inTable = false;
+        let codeBuf = [];
+
+        const formatInline = function (line) {
+          let s = escapeHtml(line);
+          s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+          s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+          s = s.replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>');
+          s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" style="color:var(--accent);">$1</a>');
+          return s;
+        };
+
+        const closeList = function () {
+          if (listTag) { html.push('</' + listTag + '>'); listTag = ''; }
+        };
+
+        const closeBlocks = function () {
+          closeList();
+          if (inTable) { html.push('</tbody></table></div>'); inTable = false; }
+        };
+
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          if (line.trim().indexOf('```') === 0) {
+            if (!inCode) {
+              closeBlocks();
+              inCode = true;
+              codeBuf = [];
+            } else {
+              html.push('<pre><code>' + escapeHtml(codeBuf.join('\n')) + '</code></pre>');
+              inCode = false;
+            }
+            continue;
+          }
+          if (inCode) {
+            codeBuf.push(line);
+            continue;
+          }
+          const trimmed = line.trim();
+          if (!trimmed) {
+            closeBlocks();
+            continue;
+          }
+          if (/^---+$/.test(trimmed)) {
+            closeBlocks();
+            html.push('<hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">');
+            continue;
+          }
+          if (/^\|.+\|$/.test(trimmed)) {
+            closeList();
+            const cells = trimmed.slice(1, -1).split('|').map(function (c) { return c.trim(); });
+            if (cells.every(function (c) { return /^[-:]+$/.test(c); })) {
+              continue;
+            }
+            if (!inTable) {
+              html.push('<div class="theory-table-wrap"><table class="theory-table"><thead><tr>');
+              cells.forEach(function (c) { html.push('<th>' + formatInline(c) + '</th>'); });
+              html.push('</tr></thead><tbody>');
+              inTable = true;
+            } else {
+              html.push('<tr>');
+              cells.forEach(function (c) { html.push('<td>' + formatInline(c) + '</td>'); });
+              html.push('</tr>');
+            }
+            continue;
+          }
+          if (inTable) { html.push('</tbody></table></div>'); inTable = false; }
+
+          if (/^>\s*/.test(trimmed)) {
+            closeList();
+            const content = trimmed.replace(/^>\s*/, '');
+            const lowerC = content.toLowerCase();
+            const cls = (lowerC.indexOf('pitfall') !== -1 || lowerC.indexOf('warning') !== -1 || content.indexOf('⚠') !== -1)
+              ? 'theory-callout warn'
+              : ((lowerC.indexOf('tip') !== -1 || lowerC.indexOf('takeaway') !== -1 || content.indexOf('💡') !== -1)
+                ? 'theory-callout tip'
+                : 'theory-callout');
+            html.push('<div class="' + cls + '">' + formatInline(content) + '</div>');
+          } else if (/^####\s+/.test(trimmed)) {
+            closeList();
+            html.push('<h3>' + formatInline(trimmed.replace(/^####\s+/, '')) + '</h3>');
+          } else if (/^###\s+/.test(trimmed)) {
+            closeList();
+            html.push('<h3>' + formatInline(trimmed.replace(/^###\s+/, '')) + '</h3>');
+          } else if (/^##\s+/.test(trimmed)) {
+            closeList();
+            html.push('<h2>' + formatInline(trimmed.replace(/^##\s+/, '')) + '</h2>');
+          } else if (/^#\s+/.test(trimmed)) {
+            closeList();
+            html.push('<h1>' + formatInline(trimmed.replace(/^#\s+/, '')) + '</h1>');
+          } else if (/^[-*]\s+/.test(trimmed)) {
+            if (listTag !== 'ul') { closeList(); html.push('<ul>'); listTag = 'ul'; }
+            html.push('<li>' + formatInline(trimmed.replace(/^[-*]\s+/, '')) + '</li>');
+          } else if (/^\d+\.\s+/.test(trimmed)) {
+            if (listTag !== 'ol') { closeList(); html.push('<ol style="margin:0 0 12px;padding-left:22px;">'); listTag = 'ol'; }
+            html.push('<li>' + formatInline(trimmed.replace(/^\d+\.\s+/, '')) + '</li>');
+          } else {
+            closeList();
+            html.push('<p>' + formatInline(trimmed) + '</p>');
+          }
+        }
+        closeBlocks();
+        if (inCode) html.push('<pre><code>' + escapeHtml(codeBuf.join('\n')) + '</code></pre>');
+        return html.join('');
       }
 
       let mermaidLoader = null;
@@ -1160,14 +1615,21 @@
         return mermaidLoader;
       }
 
-      function renderTheoryDrawer(sectionEl, bodyEl, btnEl, text) {
-        const clean = String(text || '').trim();
-        if (!clean) {
-          sectionEl.classList.add('hidden');
-          return;
+      function openTheoryReader() {
+        const lesson = activeLessonMeta();
+        let clean = String(lesson.studyMaterial || '').trim();
+        if (!clean || isDateLikeText(clean)) return;
+        if (clean.indexOf('\\n') !== -1) {
+          clean = clean.replace(/\\r?\\n/g, '\n');
         }
-        sectionEl.classList.remove('hidden');
-        bodyEl.innerHTML = '';
+
+        const words = clean.split(/\s+/).filter(Boolean).length;
+        const mins = Math.max(1, Math.round(words / 200));
+        el.readerCodePill.textContent = lesson.code || (state.activeMode === 'primer' ? '[Primer]' : '[Lesson]');
+        el.readerReadTimePill.textContent = '~' + mins + ' min read (' + words + ' words)';
+        el.readerTitle.textContent = lesson.title || 'Study Guide';
+        el.readerStartQuizBtn.disabled = activeQuestions().length === 0;
+        el.readerBody.innerHTML = '';
 
         const mermaidRegex = /```mermaid\s*([\s\S]*?)```/g;
         let lastIdx = 0;
@@ -1177,25 +1639,33 @@
         while ((match = mermaidRegex.exec(clean)) !== null) {
           const before = clean.slice(lastIdx, match.index).trim();
           if (before) {
-            const p = document.createElement('div');
-            p.textContent = before;
-            bodyEl.appendChild(p);
+            const seg = document.createElement('div');
+            seg.innerHTML = renderMarkdownSegment(before);
+            el.readerBody.appendChild(seg);
           }
           const wrap = document.createElement('div');
           wrap.className = 'mermaid-wrap';
+          const expandBtn = document.createElement('button');
+          expandBtn.type = 'button';
+          expandBtn.className = 'icon-btn mermaid-expand-btn';
+          expandBtn.textContent = '⤢ Expand';
           const diag = document.createElement('div');
           diag.textContent = match[1].trim();
+          wrap.appendChild(expandBtn);
           wrap.appendChild(diag);
-          bodyEl.appendChild(wrap);
+          wrap.addEventListener('click', function () {
+            openMermaidModal(diag);
+          });
+          el.readerBody.appendChild(wrap);
           diagrams.push(diag);
           lastIdx = match.index + match[0].length;
         }
 
         const tail = clean.slice(lastIdx).trim();
         if (tail) {
-          const p = document.createElement('div');
-          p.textContent = tail;
-          bodyEl.appendChild(p);
+          const seg = document.createElement('div');
+          seg.innerHTML = renderMarkdownSegment(tail);
+          el.readerBody.appendChild(seg);
         }
 
         if (diagrams.length > 0) {
@@ -1209,8 +1679,46 @@
           }).catch(function () {});
         }
 
-        bodyEl.classList.add('hidden');
-        btnEl.textContent = 'Read Theory';
+        // Build section jump pills from h2/h3 headings
+        el.readerToc.innerHTML = '';
+        const headings = el.readerBody.querySelectorAll('h2, h3');
+        if (headings.length >= 2) {
+          el.readerToc.classList.remove('hidden');
+          headings.forEach(function (h) {
+            const pill = document.createElement('button');
+            pill.type = 'button';
+            pill.className = 'toc-pill';
+            pill.textContent = h.textContent;
+            pill.addEventListener('click', function () {
+              h.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+            el.readerToc.appendChild(pill);
+          });
+        } else {
+          el.readerToc.classList.add('hidden');
+        }
+
+        showView('reader');
+        window.scrollTo(0, 0);
+      }
+
+      let mmdZoom = 1.5;
+      function applyMermaidZoom() {
+        el.mermaidModalInner.style.transform = 'scale(' + mmdZoom + ')';
+        el.mmdZoomLabel.textContent = Math.round(mmdZoom * 100) + '%';
+      }
+
+      function openMermaidModal(diagNode) {
+        const svg = diagNode.querySelector('svg');
+        if (!svg) return;
+        el.mermaidModalInner.innerHTML = '';
+        const clone = svg.cloneNode(true);
+        clone.removeAttribute('width');
+        clone.style.minWidth = '640px';
+        el.mermaidModalInner.appendChild(clone);
+        mmdZoom = window.innerWidth < 640 ? 1.25 : 1.5;
+        applyMermaidZoom();
+        el.mermaidModal.classList.remove('hidden');
       }
 
       function renderManagedCourses(courses) {
@@ -1265,7 +1773,12 @@
         el.startPrimerQuizBtn.disabled = qList.length === 0;
         el.startPrimerQuizBtn.textContent = qList.length > 0 ? ('Start Primer Quiz (' + qList.length + ')') : 'No Primer Questions';
 
-        renderTheoryDrawer(el.primerTheorySection, el.primerTheoryBody, el.togglePrimerTheoryBtn, lesson && lesson.studyMaterial);
+        el.primerNotebookLmBtn.href = state.data.primerNotebookUrl || state.data.notebookUrl || 'https://notebooklm.google.com/';
+        const primerSaved = readJsonStorage(STORAGE_KEYS.REMEDIATION, {});
+        const pCode = (lesson && lesson.code) || 'primer';
+        el.primerAudioDoneCheckbox.checked = Boolean(primerSaved[pCode] && primerSaved[pCode].primerAudio);
+
+        updateTheoryButton(el.openPrimerTheoryBtn, lesson && lesson.studyMaterial, 'Read Primer Theory');
         renderMediaList(el.primerMediaList, el.primerMediaSection, sp.mediaRecommendations);
       }
 
@@ -1339,6 +1852,7 @@
       }
 
       function renderNewsView() {
+        el.newsNotebookLmBtn.href = state.data.newsNotebookUrl || state.data.notebookUrl || 'https://notebooklm.google.com/';
         const items = Array.isArray(state.data.newsDigest) ? state.data.newsDigest : [];
         el.newsList.innerHTML = '';
         if (items.length === 0) {
@@ -1436,6 +1950,7 @@
         el.chapterView.classList.toggle('hidden', !(isHome && state.activeMode === 'core'));
         el.primerView.classList.toggle('hidden', !(isHome && state.activeMode === 'primer'));
         el.newsView.classList.toggle('hidden', !(isHome && state.activeMode === 'news'));
+        el.readerView.classList.toggle('hidden', viewName !== 'reader');
         el.quizView.classList.toggle('hidden', viewName !== 'quiz');
         el.summaryView.classList.toggle('hidden', viewName !== 'summary');
       }
@@ -1554,10 +2069,12 @@
         state.gradedCurrent = true;
         state.answers.push({
           question_id: q.id,
+          missedRowIndex: q._missedRowIndex || 0,
           prompt: q.prompt,
           selected_ids: Array.from(state.selectedIds),
           correct_ids: q.correct_ids || [],
           score: isCorrect ? 1 : 0,
+          question: isCorrect ? null : q,
         });
         saveDraft();
 
@@ -1571,10 +2088,12 @@
         state.gradedCurrent = true;
         state.answers.push({
           question_id: q.id,
+          missedRowIndex: q._missedRowIndex || 0,
           prompt: q.prompt,
           selected_ids: [score === 1 ? 'self_pass' : 'self_miss'],
           correct_ids: ['self_pass'],
           score: score,
+          question: score === 1 ? null : q,
         });
         saveDraft();
 
@@ -1583,9 +2102,26 @@
       }
 
       function showFeedback(isCorrect, explanation) {
+        const q = activeQuestions()[state.quizIndex] || {};
         el.feedbackBox.className = 'feedback-box ' + (isCorrect ? 'correct' : 'wrong');
         el.feedbackTitle.textContent = isCorrect ? 'Correct! (1.0)' : 'Missed — logged to MISSED_BANK: (0.0)';
         el.feedbackExplanation.textContent = explanation;
+        if (!isCorrect) {
+          const saved = readJsonStorage(STORAGE_KEYS.REMEDIATION, {});
+          const qEntry = saved['q:' + (q.id || state.quizIndex)] || {};
+          el.qComicCheck.checked = Boolean(qEntry.comic);
+          el.qSlidesCheck.checked = Boolean(qEntry.slides);
+          el.qVideoCheck.checked = Boolean(qEntry.video);
+          el.questionRemediationChecks.classList.remove('hidden');
+        } else {
+          el.questionRemediationChecks.classList.add('hidden');
+        }
+        if (!isCorrect && q.resource_url) {
+          el.questionResourceBtn.href = q.resource_url;
+          el.questionResourceBtn.classList.remove('hidden');
+        } else {
+          el.questionResourceBtn.classList.add('hidden');
+        }
         el.feedbackBox.classList.remove('hidden');
 
         const isLast = state.quizIndex >= (activeQuestions().length - 1);
@@ -1681,7 +2217,7 @@
       }
 
       function saveSettings() {
-        const val = el.apiUrlInput.value.trim();
+        const val = normalizeApiUrl(el.apiUrlInput.value);
         const tok = el.apiTokenInput.value.trim();
         if (val) localStorage.setItem(STORAGE_KEYS.API_URL, val);
         else localStorage.removeItem(STORAGE_KEYS.API_URL);
@@ -1698,18 +2234,71 @@
         saveDraft();
       });
 
+      el.missedBankDrillBtn.addEventListener('click', function () {
+        const qs = (state.data && state.data.missedBank && state.data.missedBank.questions) || [];
+        if (!qs.length) return;
+        state.activeMode = 'missed_drill';
+        startQuiz();
+      });
+      el.remediationComicCheckbox.addEventListener('change', saveRemediationState);
+      el.remediationSlidesCheckbox.addEventListener('change', saveRemediationState);
+      el.remediationVideoCheckbox.addEventListener('change', saveRemediationState);
+      el.weakAudioCheckbox.addEventListener('change', saveRemediationState);
+      function saveRemediationState() {
+        const saved = readJsonStorage(STORAGE_KEYS.REMEDIATION, {});
+        const code = currentLessonCode() || 'default';
+        saved[code] = Object.assign({}, saved[code], {
+          comic: el.remediationComicCheckbox.checked,
+          slides: el.remediationSlidesCheckbox.checked,
+          video: el.remediationVideoCheckbox.checked,
+          weakAudio: el.weakAudioCheckbox.checked,
+        });
+        writeJsonStorage(STORAGE_KEYS.REMEDIATION, saved);
+      }
+      el.primerAudioDoneCheckbox.addEventListener('change', function () {
+        const saved = readJsonStorage(STORAGE_KEYS.REMEDIATION, {});
+        const code = currentLessonCode() || 'primer';
+        saved[code] = Object.assign({}, saved[code], { primerAudio: el.primerAudioDoneCheckbox.checked });
+        writeJsonStorage(STORAGE_KEYS.REMEDIATION, saved);
+      });
+      function saveQuestionRemediation() {
+        const q = activeQuestions()[state.quizIndex] || {};
+        const key = 'q:' + (q.id || state.quizIndex);
+        const saved = readJsonStorage(STORAGE_KEYS.REMEDIATION, {});
+        saved[key] = {
+          comic: el.qComicCheck.checked,
+          slides: el.qSlidesCheck.checked,
+          video: el.qVideoCheck.checked,
+        };
+        writeJsonStorage(STORAGE_KEYS.REMEDIATION, saved);
+      }
+      el.qComicCheck.addEventListener('change', saveQuestionRemediation);
+      el.qSlidesCheck.addEventListener('change', saveQuestionRemediation);
+      el.qVideoCheck.addEventListener('change', saveQuestionRemediation);
       el.tabCoreBtn.addEventListener('click', function () { setMode('core'); });
       el.tabPrimerBtn.addEventListener('click', function () { setMode('primer'); });
       el.tabNewsBtn.addEventListener('click', function () { setMode('news'); });
-      el.toggleCoreTheoryBtn.addEventListener('click', function () {
-        const isHidden = el.coreTheoryBody.classList.toggle('hidden');
-        el.toggleCoreTheoryBtn.textContent = isHidden ? 'Read Theory' : 'Hide Theory';
+      el.openCoreTheoryBtn.addEventListener('click', openTheoryReader);
+      el.openPrimerTheoryBtn.addEventListener('click', openTheoryReader);
+      el.readerBackBtn.addEventListener('click', function () { showView('home'); });
+      el.readerStartQuizBtn.addEventListener('click', startQuiz);
+      el.mmdZoomInBtn.addEventListener('click', function () {
+        mmdZoom = Math.min(3.5, mmdZoom + 0.25);
+        applyMermaidZoom();
       });
-      el.togglePrimerTheoryBtn.addEventListener('click', function () {
-        const isHidden = el.primerTheoryBody.classList.toggle('hidden');
-        el.togglePrimerTheoryBtn.textContent = isHidden ? 'Read Theory' : 'Hide Theory';
+      el.mmdZoomOutBtn.addEventListener('click', function () {
+        mmdZoom = Math.max(0.75, mmdZoom - 0.25);
+        applyMermaidZoom();
+      });
+      el.mmdCloseBtn.addEventListener('click', function () {
+        el.mermaidModal.classList.add('hidden');
       });
       el.startQuizBtn.addEventListener('click', startQuiz);
+      el.completeProjectBtn.addEventListener('click', function () {
+        state.activeMode = 'core';
+        state.answers = [{ question_id: currentLessonCode() || 'project', score: 1 }];
+        finishSession();
+      });
       el.startPrimerQuizBtn.addEventListener('click', startQuiz);
       el.checkAnswerBtn.addEventListener('click', gradeChoiceQuestion);
       el.revealRubricBtn.addEventListener('click', function () {
@@ -1732,6 +2321,30 @@
       el.closeSettingsBtn.addEventListener('click', closeSettings);
       el.saveSettingsBtn.addEventListener('click', saveSettings);
       window.addEventListener('online', flushQueue);
+
+      // Desktop keyboard shortcuts
+      document.addEventListener('keydown', function (ev) {
+        if (ev.target && (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA')) return;
+        if (ev.key === 'Escape') {
+          el.mermaidModal.classList.add('hidden');
+          el.settingsModal.classList.add('hidden');
+          return;
+        }
+        if (el.quizView.classList.contains('hidden')) return;
+        if (/^[1-9]$/.test(ev.key)) {
+          const idx = Number(ev.key) - 1;
+          const btns = el.optionsList.querySelectorAll('.option-btn');
+          if (btns[idx] && !btns[idx].disabled) btns[idx].click();
+        } else if (ev.key === 'Enter') {
+          if (!el.nextQuestionBtn.classList.contains('hidden')) el.nextQuestionBtn.click();
+          else if (!el.checkAnswerBtn.classList.contains('hidden') && !el.checkAnswerBtn.disabled) el.checkAnswerBtn.click();
+          else if (!el.revealRubricBtn.classList.contains('hidden')) el.revealRubricBtn.click();
+        }
+      });
+
+      if ('serviceWorker' in navigator && /^https?:$/.test(window.location.protocol)) {
+        navigator.serviceWorker.register('./sw.js').catch(function () {});
+      }
 
       loadData().then(flushQueue);
     })();
