@@ -1570,6 +1570,21 @@
                 ? 'theory-callout tip'
                 : 'theory-callout');
             html.push('<div class="' + cls + '">' + formatInline(content) + '</div>');
+          } else if (/^(CORE MENTAL MODEL|MENTAL MODEL|KEY TAKEAWAY|TAKEAWAY|INTUITION|ANALOGY|PITFALL|WARNING|TL;DR)\s*:/i.test(trimmed)) {
+            closeList();
+            const m = trimmed.match(/^([^:]+):\s*(.*)$/);
+            const label = m[1].trim();
+            const rest = m[2].trim();
+            const lowerL = label.toLowerCase();
+            const icon = (lowerL.indexOf('pitfall') !== -1 || lowerL.indexOf('warning') !== -1) ? '⚠️ '
+              : (lowerL.indexOf('takeaway') !== -1 ? '💡 ' : '🧠 ');
+            const cls = (lowerL.indexOf('pitfall') !== -1 || lowerL.indexOf('warning') !== -1)
+              ? 'theory-callout warn'
+              : (lowerL.indexOf('takeaway') !== -1 ? 'theory-callout tip' : 'theory-callout');
+            html.push('<div class="' + cls + '"><strong>' + icon + escapeHtml(label) + ':</strong> ' + formatInline(rest) + '</div>');
+          } else if (/^\d+\)\s+[^.]{3,90}:?$/.test(trimmed)) {
+            closeList();
+            html.push('<h2>' + formatInline(trimmed.replace(/:$/, '')) + '</h2>');
           } else if (/^####\s+/.test(trimmed)) {
             closeList();
             html.push('<h3>' + formatInline(trimmed.replace(/^####\s+/, '')) + '</h3>');
