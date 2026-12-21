@@ -611,6 +611,10 @@ test('workout mode supports ABA/BAB rotation, finish_workout weight/rep update, 
   sheets.Workout_Log = createMockSheet([
     ['Timestamp', 'Day', 'Exercises_JSON', 'Notes'],
   ]);
+  sheets.Workout_History = createMockSheet([
+    ['Timestamp', 'Week', 'Day', 'Exercise', 'Sets_Done', 'Reps', 'Weight_kg', 'Delta_kg'],
+    ['2026-12-10T10:00:00Z', '2026-W50', 'A', 'Squat', 3, 8, 80, 0],
+  ]);
 
   const props = { STUDYHUB_TOKEN: 'secret-test-token' };
   const ctx = loadCodeGs(sheets, props);
@@ -626,16 +630,39 @@ test('workout mode supports ABA/BAB rotation, finish_workout weight/rep update, 
           token: 'secret-test-token',
           action: 'finish_workout',
           day: 'A',
-          exercises: [{ rowIndex: 2, exercise: 'Squat', reps: 9, weightKg: 82.5 }],
+          exercises: [{ rowIndex: 2, exercise: 'Squat', sets: 3, reps: 9, weightKg: 82, setChecks: [true, true, true] }],
         }),
       },
     }).getContent()
   );
   assert.equal(finRes.ok, true);
   assert.equal(finRes.workout.nextDay, 'B');
-  assert.equal(finRes.workout.streak, 1);
+  assert.deepEqual(finRes.workout.weekPattern, ['A', 'B', 'A']);
+  assert.equal(finRes.workout.streak, 0);
+  assert.equal(finRes.workout.streakFloor, 2);
+  assert.deepEqual(finRes.workout.weekSessions, ['A']);
+  assert.equal(finRes.workout.exercisesA[0].lastDeltaKg, 2);
   assert.equal(sheets.Workout_Plan._rows[1][4], 9);
-  assert.equal(sheets.Workout_Plan._rows[1][5], 82.5);
+  assert.equal(sheets.Workout_Plan._rows[1][5], 82);
+  assert.equal(sheets.Workout_History._rows.length, 3);
+  assert.equal(sheets.Workout_History._rows[2][7], 2);
+
+  // Second workout in the same week unlocks the weekly streak (>= 2/week)
+  const finRes2 = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          action: 'finish_workout',
+          day: 'B',
+          exercises: [{ rowIndex: 3, exercise: 'Deadlift', sets: 3, reps: 6, weightKg: 92.5, setChecks: [true, true, true] }],
+        }),
+      },
+    }).getContent()
+  );
+  assert.equal(finRes2.ok, true);
+  assert.equal(finRes2.workout.streak, 1);
+  assert.deepEqual(finRes2.workout.weekSessions, ['A', 'B']);
 
   const sickRes = JSON.parse(
     ctx.doPost({

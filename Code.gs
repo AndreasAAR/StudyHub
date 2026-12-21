@@ -22,6 +22,7 @@ const ALLOWED_TABS = {
   STREAK_GOALS: 'Streak_Goals:',
   WORKOUT_PLAN: 'Workout_Plan',
   WORKOUT_LOG: 'Workout_Log',
+  WORKOUT_HISTORY: 'Workout_History',
 };
 
 const ALLOWED_TAB_SET = Object.keys(ALLOWED_TABS).reduce(function (acc, k) {
@@ -1086,18 +1087,23 @@ function setupStudyHubTabs() {
     workoutPlan = ss.insertSheet(ALLOWED_TABS.WORKOUT_PLAN);
     workoutPlan.appendRow(['Day', 'Order', 'Exercise', 'Sets', 'Reps', 'Weight_kg', 'Step_kg', 'Notes']);
     [
-      ['A', 1, 'Squat', 3, 8, 80, 2.5, ''],
-      ['A', 2, 'Bench Press', 3, 8, 65, 2.5, ''],
-      ['A', 3, 'Barbell Row', 3, 8, 60, 2.5, ''],
-      ['B', 1, 'Deadlift / RDL', 3, 6, 90, 2.5, ''],
-      ['B', 2, 'Overhead Press', 3, 8, 42.5, 2.5, ''],
-      ['B', 3, 'Pull-Ups / Lat Pulldown', 3, 8, 65, 2.5, ''],
+      ['A', 1, 'Squat', 3, 8, 80, 1, ''],
+      ['A', 2, 'Bench Press', 3, 8, 65, 1, ''],
+      ['A', 3, 'Barbell Row', 3, 8, 60, 1, ''],
+      ['B', 1, 'Deadlift / RDL', 3, 6, 90, 1, ''],
+      ['B', 2, 'Overhead Press', 3, 8, 42, 1, ''],
+      ['B', 3, 'Pull-Ups / Lat Pulldown', 3, 8, 65, 1, ''],
     ].forEach(function (r) { workoutPlan.appendRow(r); });
   }
   let workoutLog = ss.getSheetByName(ALLOWED_TABS.WORKOUT_LOG);
   if (!workoutLog) {
     workoutLog = ss.insertSheet(ALLOWED_TABS.WORKOUT_LOG);
     workoutLog.appendRow(['Timestamp', 'Day', 'Exercises_JSON', 'Notes']);
+  }
+  let workoutHistory = ss.getSheetByName(ALLOWED_TABS.WORKOUT_HISTORY);
+  if (!workoutHistory) {
+    workoutHistory = ss.insertSheet(ALLOWED_TABS.WORKOUT_HISTORY);
+    workoutHistory.appendRow(['Timestamp', 'Week', 'Day', 'Exercise', 'Sets_Done', 'Reps', 'Weight_kg', 'Delta_kg']);
   }
 }
 
@@ -1136,7 +1142,7 @@ function readWorkoutState_(ss) {
         sets: Number(r[3]) || 3,
         reps: Number(r[4]) || 8,
         weightKg: Number(r[5]) || 0,
-        stepKg: Number(r[6]) || 2.5,
+        stepKg: Number(r[6]) || 1,
         notes: String(r[7] || ''),
       };
       if (day === 'A') exercisesA.push(item);
@@ -1146,6 +1152,7 @@ function readWorkoutState_(ss) {
 
   let lastDay = '';
   let sessionsThisWeek = 0;
+  const weekSessions = [];
   const logSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_LOG);
   if (logSheet) {
     const rows = logSheet.getDataRange().getValues();
@@ -1157,16 +1164,53 @@ function readWorkoutState_(ss) {
         const dt = isDate_(ts) ? ts : new Date(String(ts));
         if (isFinite(dt.getTime()) && currentWeekKey_(dt) === thisWeek) {
           sessionsThisWeek++;
+          if (dStr === 'A' || dStr === 'B') weekSessions.push(dStr);
         }
       }
     }
   }
 
+  const lastDeltaByExercise = {};
+  const histSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_HISTORY);
+  if (histSheet) {
+    const hRows = histSheet.getDataRange().getValues();
+    for (let i = 1; i < hRows.length; i++) {
+      const exName = String(hRows[i][3] || '').trim();
+      if (exName) {
+        lastDeltaByExercise[exName] = {
+          lastWeightKg: Number(hRows[i][6]) || 0,
+          lastReps: Number(hRows[i][5]) || 0,
+          deltaKg: Number(hRows[i][7]) || 0,
+        };
+      }
+    }
+  }
+
+  [exercisesA, exercisesB].forEach(function (list) {
+    list.forEach(function (item) {
+      const hist = lastDeltaByExercise[item.exercise];
+      if (hist) {
+        item.lastDeltaKg = hist.deltaKg;
+        item.lastLoggedWeightKg = hist.lastWeightKg;
+      }
+    });
+  });
+
+  const weekNumMatch = thisWeek.match(/W(\d+)$/);
+  const weekNum = weekNumMatch ? Number(weekNumMatch[1]) : 1;
+  const isOddWeek = (weekNum % 2) === 1;
+  const weekPattern = isOddWeek ? ['A', 'B', 'A'] : ['B', 'A', 'B'];
+  const autoNextDay = weekPattern[Math.min(sessionsThisWeek, 2)];
+
   return {
-    nextDay: lastDay === 'A' ? 'B' : 'A',
+    nextDay: autoNextDay,
+    weekPattern: weekPattern,
+    isOddWeek: isOddWeek,
     lastDay: lastDay,
     sessionsThisWeek: sessionsThisWeek,
+    weekSessions: weekSessions,
     weeklyGoal: 3,
+    streakFloor: 2,
     streak: streak,
     freezes: freezes,
     maxFreezes: 3,
@@ -1187,23 +1231,57 @@ function logWorkoutSession_(ss, payload, now, todayIso) {
     logSheet.appendRow([now.toISOString(), day, JSON.stringify(exercises), String(payload.notes || '')]);
   }
 
-  const planSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_PLAN);
-  if (planSheet) {
-    exercises.forEach(function (ex) {
-      const rowIdx = Number(ex.rowIndex) || 0;
-      if (rowIdx >= 2) {
-        planSheet.getRange(rowIdx, 5).setValue(Number(ex.reps) || 0);
-        planSheet.getRange(rowIdx, 6).setValue(Number(ex.weightKg) || 0);
-      }
-    });
+  const prevWeightByEx = {};
+  const histSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_HISTORY);
+  if (histSheet) {
+    const hRows = histSheet.getDataRange().getValues();
+    for (let i = 1; i < hRows.length; i++) {
+      const exName = String(hRows[i][3] || '').trim();
+      if (exName) prevWeightByEx[exName] = Number(hRows[i][6]) || 0;
+    }
   }
 
-  const prevLast = props.getProperty('WORKOUT_LAST_DATE') || '';
-  if (prevLast !== todayIso) {
+  const weekKey = currentWeekKey_(now);
+  const planSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_PLAN);
+  exercises.forEach(function (ex) {
+    const rowIdx = Number(ex.rowIndex) || 0;
+    const newWeight = Number(ex.weightKg) || 0;
+    const newReps = Number(ex.reps) || 0;
+    if (planSheet && rowIdx >= 2) {
+      planSheet.getRange(rowIdx, 5).setValue(newReps);
+      planSheet.getRange(rowIdx, 6).setValue(newWeight);
+    }
+    if (histSheet && ex.exercise) {
+      const prevW = prevWeightByEx[ex.exercise] !== undefined ? prevWeightByEx[ex.exercise] : newWeight;
+      const delta = Math.round((newWeight - prevW) * 100) / 100;
+      const setsDone = Array.isArray(ex.setChecks)
+        ? ex.setChecks.filter(Boolean).length
+        : (ex.done ? (Number(ex.sets) || 3) : 0);
+      histSheet.appendRow([now.toISOString(), weekKey, day, ex.exercise, setsDone, newReps, newWeight, delta]);
+    }
+  });
+
+  let sessionsInWeek = 1;
+  if (logSheet) {
+    sessionsInWeek = 0;
+    const lRows = logSheet.getDataRange().getValues();
+    for (let i = 1; i < lRows.length; i++) {
+      const ts = lRows[i][0];
+      if (!ts) continue;
+      const dt = isDate_(ts) ? ts : new Date(String(ts));
+      if (isFinite(dt.getTime()) && currentWeekKey_(dt) === weekKey) {
+        sessionsInWeek++;
+      }
+    }
+  }
+
+  const prevWeek = props.getProperty('WORKOUT_LAST_WEEK') || '';
+  if (sessionsInWeek >= 2 && prevWeek !== weekKey) {
     const nextStreak = (Number(props.getProperty('WORKOUT_STREAK')) || 0) + 1;
     props.setProperty('WORKOUT_STREAK', String(nextStreak));
-    props.setProperty('WORKOUT_LAST_DATE', todayIso);
+    props.setProperty('WORKOUT_LAST_WEEK', weekKey);
   }
+  props.setProperty('WORKOUT_LAST_DATE', todayIso);
   props.setProperty('WORKOUT_PAUSED_UNTIL', '');
   return readWorkoutState_(ss);
 }

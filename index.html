@@ -489,6 +489,28 @@
       cursor: pointer;
     }
     .workout-ctrl-btn:active { transform: scale(0.96); }
+    .set-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .set-pill {
+      flex: 1;
+      min-width: 72px;
+      background: var(--bg);
+      border: 1.5px solid var(--border);
+      color: var(--muted);
+      border-radius: 10px;
+      padding: 9px 8px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .set-pill.done {
+      border-color: var(--success);
+      background: var(--success-bg);
+      color: #bbf7d0;
+    }
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -806,14 +828,15 @@
             <span class="metric-value" id="workoutWeekMetric">0/3</span>
           </div>
           <div class="metric">
-            <span class="metric-label">Workout Streak</span>
-            <span class="metric-value" id="workoutStreakMetric">0</span>
+            <span class="metric-label">Week Streak</span>
+            <span class="metric-value" id="workoutStreakMetric">0w</span>
           </div>
           <div class="metric">
             <span class="metric-label">Freezes</span>
             <span class="metric-value" id="workoutFreezeMetric">❄️ 2/3</span>
           </div>
         </div>
+        <div class="set-pills" id="workoutWeekStrip" style="padding-top:2px;"></div>
       </header>
 
       <div class="banner warn hidden" id="workoutPausedBanner"></div>
@@ -1005,7 +1028,9 @@
         habits: { studyStreak: 4, studyDoneToday: false, freezes: 2, maxFreezes: 3, level: 1, levelTitle: 'Explorer', nextLevelAt: 7, duolingoStreak: 12, duolingoDoneToday: false, khanDoneThisWeek: false },
         workout: {
           nextDay: 'A',
+          weekPattern: ['A', 'B', 'A'],
           sessionsThisWeek: 1,
+          weekSessions: ['A'],
           weeklyGoal: 3,
           streak: 6,
           freezes: 2,
@@ -1013,14 +1038,14 @@
           pausedUntil: '',
           isPaused: false,
           exercisesA: [
-            { rowIndex: 2, day: 'A', exercise: 'Squat', sets: 3, reps: 8, weightKg: 80, stepKg: 2.5 },
-            { rowIndex: 3, day: 'A', exercise: 'Bench Press', sets: 3, reps: 8, weightKg: 65, stepKg: 2.5 },
-            { rowIndex: 4, day: 'A', exercise: 'Barbell Row', sets: 3, reps: 8, weightKg: 60, stepKg: 2.5 },
+            { rowIndex: 2, day: 'A', exercise: 'Squat', sets: 3, reps: 8, weightKg: 80, stepKg: 1 },
+            { rowIndex: 3, day: 'A', exercise: 'Bench Press', sets: 3, reps: 8, weightKg: 65, stepKg: 1 },
+            { rowIndex: 4, day: 'A', exercise: 'Barbell Row', sets: 3, reps: 8, weightKg: 60, stepKg: 1 },
           ],
           exercisesB: [
-            { rowIndex: 5, day: 'B', exercise: 'Deadlift / RDL', sets: 3, reps: 6, weightKg: 90, stepKg: 2.5 },
-            { rowIndex: 6, day: 'B', exercise: 'Overhead Press', sets: 3, reps: 8, weightKg: 42.5, stepKg: 2.5 },
-            { rowIndex: 7, day: 'B', exercise: 'Pull-Ups / Lat Pulldown', sets: 3, reps: 8, weightKg: 65, stepKg: 2.5 },
+            { rowIndex: 5, day: 'B', exercise: 'Deadlift / RDL', sets: 3, reps: 6, weightKg: 90, stepKg: 1 },
+            { rowIndex: 6, day: 'B', exercise: 'Overhead Press', sets: 3, reps: 8, weightKg: 42, stepKg: 1 },
+            { rowIndex: 7, day: 'B', exercise: 'Pull-Ups / Lat Pulldown', sets: 3, reps: 8, weightKg: 65, stepKg: 1 },
           ],
         },
         currentLesson: {
@@ -1128,6 +1153,7 @@
         workoutWeekMetric: document.getElementById('workoutWeekMetric'),
         workoutStreakMetric: document.getElementById('workoutStreakMetric'),
         workoutFreezeMetric: document.getElementById('workoutFreezeMetric'),
+        workoutWeekStrip: document.getElementById('workoutWeekStrip'),
         workoutPausedBanner: document.getElementById('workoutPausedBanner'),
         workoutExerciseList: document.getElementById('workoutExerciseList'),
         finishWorkoutBtn: document.getElementById('finishWorkoutBtn'),
@@ -1525,15 +1551,20 @@
         const w = state.data && state.data.workout;
         if (!w) return;
         const draft = readJsonStorage(STORAGE_KEYS.WORKOUT_DRAFT, null);
-        if (draft && Array.isArray(draft.exercises) && draft.day) {
+        const hasProgress = draft && Array.isArray(draft.exercises) && draft.exercises.some(function (ex) {
+          return ex.done || (Array.isArray(ex.setChecks) && ex.setChecks.some(Boolean));
+        });
+        if (hasProgress && draft.day) {
           state.workoutDay = draft.day;
           state.workoutExercises = draft.exercises;
           return;
         }
+        localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
         state.workoutDay = w.nextDay || 'A';
         const src = state.workoutDay === 'B' ? (w.exercisesB || []) : (w.exercisesA || []);
         state.workoutExercises = src.map(function (ex) {
-          return Object.assign({}, ex, { done: false });
+          const count = Math.max(1, Number(ex.sets) || 3);
+          return Object.assign({}, ex, { done: false, setChecks: new Array(count).fill(false) });
         });
       }
 
@@ -1546,10 +1577,52 @@
 
       function renderWorkoutView() {
         const w = (state.data && state.data.workout) || {};
+        const sessions = w.sessionsThisWeek || 0;
+        const streakFloor = w.streakFloor || 2;
         el.workoutTitle.textContent = 'Workout ' + state.workoutDay + ' · ABA/BAB Rotation';
-        el.workoutWeekMetric.textContent = (w.sessionsThisWeek || 0) + '/' + (w.weeklyGoal || 3);
-        el.workoutStreakMetric.textContent = String(w.streak || 0);
+        el.workoutWeekMetric.textContent = sessions + '/' + (w.weeklyGoal || 3);
+        if (sessions > 0 && sessions < streakFloor) {
+          el.workoutStreakMetric.textContent = (w.streak || 0) + 'w (' + sessions + '/' + streakFloor + ')';
+          el.workoutStreakMetric.style.color = 'var(--warn)';
+        } else if (sessions >= streakFloor) {
+          el.workoutStreakMetric.textContent = (w.streak || 0) + 'w ✓';
+          el.workoutStreakMetric.style.color = 'var(--success)';
+        } else {
+          el.workoutStreakMetric.textContent = (w.streak || 0) + 'w';
+          el.workoutStreakMetric.style.color = '';
+        }
         el.workoutFreezeMetric.textContent = '❄️ ' + (w.freezes !== undefined ? w.freezes : 2) + '/' + (w.maxFreezes || 3);
+
+        // Render clickable 3-slot Weekly Checkoff Strip (Odd week: ABA, Even week: BAB) — unlocked
+        const doneList = Array.isArray(w.weekSessions) ? w.weekSessions : [];
+        const pattern = Array.isArray(w.weekPattern) && w.weekPattern.length === 3
+          ? w.weekPattern
+          : (w.isOddWeek === false ? ['B', 'A', 'B'] : ['A', 'B', 'A']);
+        el.workoutWeekStrip.innerHTML = '';
+        pattern.forEach(function (slotDay, idx) {
+          const isDone = idx < doneList.length;
+          const targetDay = isDone ? doneList[idx] : slotDay;
+          const pill = document.createElement('button');
+          pill.type = 'button';
+          pill.className = 'set-pill' + (isDone ? ' done' : '');
+          pill.style.textAlign = 'center';
+          if (targetDay === state.workoutDay && !isDone) {
+            pill.style.borderColor = 'var(--accent)';
+            pill.style.color = 'var(--accent)';
+          }
+          pill.textContent = (isDone ? '✓ ' : '') + (idx + 1) + ': ' + targetDay;
+          pill.addEventListener('click', function () {
+            state.workoutDay = targetDay;
+            const src = targetDay === 'B' ? (w.exercisesB || []) : (w.exercisesA || []);
+            state.workoutExercises = src.map(function (ex) {
+              const count = Math.max(1, Number(ex.sets) || 3);
+              return Object.assign({}, ex, { done: false, setChecks: new Array(count).fill(false) });
+            });
+            saveWorkoutDraft();
+            renderWorkoutView();
+          });
+          el.workoutWeekStrip.appendChild(pill);
+        });
 
         if (w.isPaused) {
           el.sickPauseBtn.textContent = '▶ Resume Workout';
@@ -1564,7 +1637,10 @@
         state.workoutExercises.forEach(function (ex, idx) {
           const card = document.createElement('div');
           card.className = 'card';
-          if (ex.done) card.style.borderColor = 'var(--success)';
+          if (ex.done) {
+            card.style.borderColor = 'var(--success)';
+            card.style.opacity = '0.72';
+          }
 
           const top = document.createElement('div');
           top.className = 'meta-row';
@@ -1591,10 +1667,51 @@
           stats.style.fontSize = '15px';
           stats.style.color = 'var(--accent)';
           stats.style.fontWeight = '600';
-          stats.textContent = ex.sets + ' sets × ' + ex.reps + ' reps @ ' + ex.weightKg + ' kg';
+          let deltaStr = '';
+          if (ex.lastDeltaKg !== undefined && ex.lastDeltaKg !== 0) {
+            deltaStr = ex.lastDeltaKg > 0
+              ? (' · +' + ex.lastDeltaKg + ' kg ↑')
+              : (' · ' + ex.lastDeltaKg + ' kg ↓');
+          }
+          stats.textContent = ex.sets + ' sets × ' + ex.reps + ' reps @ ' + ex.weightKg + ' kg' + deltaStr;
           card.appendChild(stats);
 
-          const step = Number(ex.stepKg) || 2.5;
+          const wKg = Number(ex.weightKg) || 0;
+          if (wKg >= 10) {
+            const roundW = function (pct) {
+              const inc = wKg >= 40 ? 2.5 : 1;
+              return Math.max(1, Math.round((wKg * pct) / inc) * inc);
+            };
+            const warmupHint = document.createElement('div');
+            warmupHint.style.cssText = 'font-size:12px;color:var(--muted);background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:8px;padding:4px 8px;align-self:flex-start;';
+            warmupHint.textContent = (idx < 4 && wKg >= 40)
+              ? ('🔥 Warm-up: ' + roundW(0.5) + ' kg · ' + roundW(0.75) + ' kg (50% / 75%)')
+              : ('🔥 Warm-up: ' + roundW(0.6) + ' kg (60%)');
+            card.appendChild(warmupHint);
+          }
+
+          const setCount = Math.max(1, Number(ex.sets) || 3);
+          if (!Array.isArray(ex.setChecks) || ex.setChecks.length !== setCount) {
+            ex.setChecks = new Array(setCount).fill(Boolean(ex.done));
+          }
+          const setsRow = document.createElement('div');
+          setsRow.className = 'set-pills';
+          for (let s = 0; s < setCount; s++) {
+            const sb = document.createElement('button');
+            sb.type = 'button';
+            sb.className = 'set-pill' + (ex.setChecks[s] ? ' done' : '');
+            sb.textContent = (ex.setChecks[s] ? '✓ ' : '') + 'Set ' + (s + 1) + ' (' + ex.reps + ')';
+            sb.addEventListener('click', function () {
+              ex.setChecks[s] = !ex.setChecks[s];
+              ex.done = ex.setChecks.every(Boolean);
+              saveWorkoutDraft();
+              renderWorkoutView();
+            });
+            setsRow.appendChild(sb);
+          }
+          card.appendChild(setsRow);
+
+          const step = Number(ex.stepKg) || 1;
           const ctrls = document.createElement('div');
           ctrls.className = 'workout-controls';
           [
@@ -2615,7 +2732,10 @@
         const w = (state.data && state.data.workout) || {};
         state.workoutDay = state.workoutDay === 'A' ? 'B' : 'A';
         const src = state.workoutDay === 'B' ? (w.exercisesB || []) : (w.exercisesA || []);
-        state.workoutExercises = src.map(function (ex) { return Object.assign({}, ex, { done: false }); });
+        state.workoutExercises = src.map(function (ex) {
+          const count = Math.max(1, Number(ex.sets) || 3);
+          return Object.assign({}, ex, { done: false, setChecks: new Array(count).fill(false) });
+        });
         saveWorkoutDraft();
         renderWorkoutView();
       });
