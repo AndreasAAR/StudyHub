@@ -439,16 +439,15 @@ test('readSprintLessons_ ignores Date objects in Study_Material and falls back t
 
 test('setupStudyHubTabs creates Short_Primers and adds missing columns/keys non-destructively', () => {
   const sheets = defaultSheets();
-  let insertedName = null;
-  const createdSheet = createMockSheet([]);
+  const createdSheets = {};
   const mockSs = {
     getSheetByName(name) {
-      if (name === 'Short_Primers') return insertedName ? createdSheet : null;
+      if (createdSheets[name]) return createdSheets[name];
       return sheets[name] || null;
     },
     insertSheet(name) {
-      insertedName = name;
-      return createdSheet;
+      createdSheets[name] = createMockSheet([]);
+      return createdSheets[name];
     },
   };
   sheets.Sprint_Lessons_Log.getLastColumn = () => sheets.Sprint_Lessons_Log._rows[0].length;
@@ -468,9 +467,11 @@ test('setupStudyHubTabs creates Short_Primers and adds missing columns/keys non-
   ctx.SpreadsheetApp.getActiveSpreadsheet = () => mockSs;
   ctx.setupStudyHubTabs();
 
-  assert.equal(insertedName, 'Short_Primers');
+  assert.ok(createdSheets.Short_Primers);
+  assert.ok(createdSheets.Workout_Plan);
+  assert.ok(createdSheets.Workout_Log);
   assert.ok(sheets.Sprint_Lessons_Log._rows[0].includes('Study_Material'));
-  assert.ok(createdSheet._rows[0].includes('Primer_Code'));
+  assert.ok(createdSheets.Short_Primers._rows[0].includes('Primer_Code'));
   assert.ok(sheets.Gemini_Updated_Data._rows.some((r) => r[0] === 'Tech_News_Digest'));
   assert.ok(sheets.Gemini_Updated_Data._rows.some((r) => r[0] === 'StudyHub_Contract'));
 });
@@ -598,4 +599,55 @@ test('doGet separates pendingLessons from projectLessons ([BP-D.*])', () => {
   assert.equal(res.pendingLessons[0].code, '[B-Ch.2]');
   assert.equal(res.projectLessons.length, 1);
   assert.equal(res.projectLessons[0].code, '[BP-D.1]');
+});
+
+test('workout mode supports ABA/BAB rotation, finish_workout weight/rep update, and 14d sick pause', () => {
+  const sheets = defaultSheets();
+  sheets.Workout_Plan = createMockSheet([
+    ['Day', 'Order', 'Exercise', 'Sets', 'Reps', 'Weight_kg', 'Step_kg', 'Notes'],
+    ['A', 1, 'Squat', 3, 8, 80, 2.5, ''],
+    ['B', 1, 'Deadlift', 3, 6, 90, 2.5, ''],
+  ]);
+  sheets.Workout_Log = createMockSheet([
+    ['Timestamp', 'Day', 'Exercises_JSON', 'Notes'],
+  ]);
+
+  const props = { STUDYHUB_TOKEN: 'secret-test-token' };
+  const ctx = loadCodeGs(sheets, props);
+
+  const get1 = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(get1.workout.nextDay, 'A');
+  assert.equal(get1.workout.exercisesA.length, 1);
+
+  const finRes = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          action: 'finish_workout',
+          day: 'A',
+          exercises: [{ rowIndex: 2, exercise: 'Squat', reps: 9, weightKg: 82.5 }],
+        }),
+      },
+    }).getContent()
+  );
+  assert.equal(finRes.ok, true);
+  assert.equal(finRes.workout.nextDay, 'B');
+  assert.equal(finRes.workout.streak, 1);
+  assert.equal(sheets.Workout_Plan._rows[1][4], 9);
+  assert.equal(sheets.Workout_Plan._rows[1][5], 82.5);
+
+  const sickRes = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          action: 'toggle_sick_pause',
+          pause: true,
+        }),
+      },
+    }).getContent()
+  );
+  assert.equal(sickRes.ok, true);
+  assert.equal(sickRes.workout.isPaused, true);
 });

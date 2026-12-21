@@ -473,6 +473,22 @@
       cursor: pointer;
     }
 
+    .workout-controls {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .workout-ctrl-btn {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 4px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .workout-ctrl-btn:active { transform: scale(0.96); }
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -507,8 +523,14 @@
 </head>
 <body>
   <div class="app">
+    <!-- Top-Level App Mode (Study vs Workout) -->
+    <nav class="tab-bar" id="domainBar" style="grid-template-columns:1fr 1fr;" aria-label="App Domain">
+      <button class="tab-btn active" id="domainStudyBtn" type="button">📚 Study</button>
+      <button class="tab-btn" id="domainWorkoutBtn" type="button">🏋️ Workout</button>
+    </nav>
+
     <!-- Progress Header -->
-    <header class="header">
+    <header class="header" id="studyHeader">
       <div class="header-top">
         <div class="arc-title" id="arcTitle">Study Hub</div>
         <div class="header-actions">
@@ -767,6 +789,39 @@
         <button class="btn btn-secondary" id="retakeQuizBtn" type="button">Retake Quiz</button>
       </section>
     </main>
+
+    <!-- Workout Domain Shell -->
+    <section class="hidden" id="workoutShell" style="display:flex;flex-direction:column;gap:14px;">
+      <header class="header">
+        <div class="header-top">
+          <div class="arc-title" id="workoutTitle">Workout A · ABA/BAB</div>
+          <div class="header-actions">
+            <button class="icon-btn" id="switchDayBtn" type="button">Switch A/B</button>
+            <button class="icon-btn" id="sickPauseBtn" type="button">🤒 I'm Sick (14d)</button>
+          </div>
+        </div>
+        <div class="metrics" style="grid-template-columns:repeat(3,1fr);">
+          <div class="metric">
+            <span class="metric-label">This Week</span>
+            <span class="metric-value" id="workoutWeekMetric">0/3</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Workout Streak</span>
+            <span class="metric-value" id="workoutStreakMetric">0</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Freezes</span>
+            <span class="metric-value" id="workoutFreezeMetric">❄️ 2/3</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="banner warn hidden" id="workoutPausedBanner"></div>
+
+      <div id="workoutExerciseList" style="display:flex;flex-direction:column;gap:12px;"></div>
+
+      <button class="btn btn-success" id="finishWorkoutBtn" type="button">Finish Workout &amp; Sync</button>
+    </section>
   </div>
 
   <!-- Full-Screen Mermaid Zoom Modal -->
@@ -812,6 +867,7 @@
         SYNC_QUEUE: 'studyhub_sync_queue',
         NEWS_READ: 'studyhub_news_read',
         REMEDIATION: 'studyhub_remediation',
+        WORKOUT_DRAFT: 'studyhub_workout_draft',
       };
 
       const DEMO_DATA = {
@@ -947,6 +1003,26 @@
         },
         stickingPoints: { count: 1, items: [] },
         habits: { studyStreak: 4, studyDoneToday: false, freezes: 2, maxFreezes: 3, level: 1, levelTitle: 'Explorer', nextLevelAt: 7, duolingoStreak: 12, duolingoDoneToday: false, khanDoneThisWeek: false },
+        workout: {
+          nextDay: 'A',
+          sessionsThisWeek: 1,
+          weeklyGoal: 3,
+          streak: 6,
+          freezes: 2,
+          maxFreezes: 3,
+          pausedUntil: '',
+          isPaused: false,
+          exercisesA: [
+            { rowIndex: 2, day: 'A', exercise: 'Squat', sets: 3, reps: 8, weightKg: 80, stepKg: 2.5 },
+            { rowIndex: 3, day: 'A', exercise: 'Bench Press', sets: 3, reps: 8, weightKg: 65, stepKg: 2.5 },
+            { rowIndex: 4, day: 'A', exercise: 'Barbell Row', sets: 3, reps: 8, weightKg: 60, stepKg: 2.5 },
+          ],
+          exercisesB: [
+            { rowIndex: 5, day: 'B', exercise: 'Deadlift / RDL', sets: 3, reps: 6, weightKg: 90, stepKg: 2.5 },
+            { rowIndex: 6, day: 'B', exercise: 'Overhead Press', sets: 3, reps: 8, weightKg: 42.5, stepKg: 2.5 },
+            { rowIndex: 7, day: 'B', exercise: 'Pull-Ups / Lat Pulldown', sets: 3, reps: 8, weightKg: 65, stepKg: 2.5 },
+          ],
+        },
         currentLesson: {
           rowIndex: 2,
           code: '[B-Ch.3]',
@@ -1024,10 +1100,13 @@
       };
 
       const state = {
+        domain: 'study',
         apiUrl: '',
         apiToken: '',
         activeMode: 'core',
         selectedCoreIdx: 0,
+        workoutDay: 'A',
+        workoutExercises: [],
         data: null,
         audioDone: false,
         quizIndex: 0,
@@ -1038,6 +1117,20 @@
       };
 
       const el = {
+        domainStudyBtn: document.getElementById('domainStudyBtn'),
+        domainWorkoutBtn: document.getElementById('domainWorkoutBtn'),
+        studyHeader: document.getElementById('studyHeader'),
+        mainStage: document.querySelector('.main-stage'),
+        workoutShell: document.getElementById('workoutShell'),
+        workoutTitle: document.getElementById('workoutTitle'),
+        switchDayBtn: document.getElementById('switchDayBtn'),
+        sickPauseBtn: document.getElementById('sickPauseBtn'),
+        workoutWeekMetric: document.getElementById('workoutWeekMetric'),
+        workoutStreakMetric: document.getElementById('workoutStreakMetric'),
+        workoutFreezeMetric: document.getElementById('workoutFreezeMetric'),
+        workoutPausedBanner: document.getElementById('workoutPausedBanner'),
+        workoutExerciseList: document.getElementById('workoutExerciseList'),
+        finishWorkoutBtn: document.getElementById('finishWorkoutBtn'),
         arcTitle: document.getElementById('arcTitle'),
         metricArcPct: document.getElementById('metricArcPct'),
         missedBankDrillBtn: document.getElementById('missedBankDrillBtn'),
@@ -1412,7 +1505,118 @@
         renderProjectCard();
         renderPrimerCard();
         renderNewsView();
+        initWorkoutState();
+        renderWorkoutView();
         updateQueueBadge();
+      }
+
+      function setDomain(domain) {
+        state.domain = domain;
+        const isWorkout = domain === 'workout';
+        el.domainStudyBtn.classList.toggle('active', !isWorkout);
+        el.domainWorkoutBtn.classList.toggle('active', isWorkout);
+        el.studyHeader.classList.toggle('hidden', isWorkout);
+        el.modeTabBar.classList.toggle('hidden', isWorkout);
+        el.mainStage.classList.toggle('hidden', isWorkout);
+        el.workoutShell.classList.toggle('hidden', !isWorkout);
+      }
+
+      function initWorkoutState() {
+        const w = state.data && state.data.workout;
+        if (!w) return;
+        const draft = readJsonStorage(STORAGE_KEYS.WORKOUT_DRAFT, null);
+        if (draft && Array.isArray(draft.exercises) && draft.day) {
+          state.workoutDay = draft.day;
+          state.workoutExercises = draft.exercises;
+          return;
+        }
+        state.workoutDay = w.nextDay || 'A';
+        const src = state.workoutDay === 'B' ? (w.exercisesB || []) : (w.exercisesA || []);
+        state.workoutExercises = src.map(function (ex) {
+          return Object.assign({}, ex, { done: false });
+        });
+      }
+
+      function saveWorkoutDraft() {
+        writeJsonStorage(STORAGE_KEYS.WORKOUT_DRAFT, {
+          day: state.workoutDay,
+          exercises: state.workoutExercises,
+        });
+      }
+
+      function renderWorkoutView() {
+        const w = (state.data && state.data.workout) || {};
+        el.workoutTitle.textContent = 'Workout ' + state.workoutDay + ' · ABA/BAB Rotation';
+        el.workoutWeekMetric.textContent = (w.sessionsThisWeek || 0) + '/' + (w.weeklyGoal || 3);
+        el.workoutStreakMetric.textContent = String(w.streak || 0);
+        el.workoutFreezeMetric.textContent = '❄️ ' + (w.freezes !== undefined ? w.freezes : 2) + '/' + (w.maxFreezes || 3);
+
+        if (w.isPaused) {
+          el.sickPauseBtn.textContent = '▶ Resume Workout';
+          el.workoutPausedBanner.textContent = '🤒 Sick Pause active until ' + w.pausedUntil + ' — streak & freezes locked safe.';
+          el.workoutPausedBanner.classList.remove('hidden');
+        } else {
+          el.sickPauseBtn.textContent = "🤒 I'm Sick (14d)";
+          el.workoutPausedBanner.classList.add('hidden');
+        }
+
+        el.workoutExerciseList.innerHTML = '';
+        state.workoutExercises.forEach(function (ex, idx) {
+          const card = document.createElement('div');
+          card.className = 'card';
+          if (ex.done) card.style.borderColor = 'var(--success)';
+
+          const top = document.createElement('div');
+          top.className = 'meta-row';
+          top.style.justifyContent = 'space-between';
+          const name = document.createElement('strong');
+          name.style.fontSize = '17px';
+          name.textContent = ex.exercise;
+          const doneBtn = document.createElement('button');
+          doneBtn.type = 'button';
+          doneBtn.className = 'icon-btn';
+          doneBtn.textContent = ex.done ? '✓ Done' : 'Mark Done';
+          if (ex.done) doneBtn.style.borderColor = 'var(--success)';
+          doneBtn.addEventListener('click', function () {
+            ex.done = !ex.done;
+            saveWorkoutDraft();
+            renderWorkoutView();
+          });
+          top.appendChild(name);
+          top.appendChild(doneBtn);
+          card.appendChild(top);
+
+          const stats = document.createElement('div');
+          stats.className = 'muted-text';
+          stats.style.fontSize = '15px';
+          stats.style.color = 'var(--accent)';
+          stats.style.fontWeight = '600';
+          stats.textContent = ex.sets + ' sets × ' + ex.reps + ' reps @ ' + ex.weightKg + ' kg';
+          card.appendChild(stats);
+
+          const step = Number(ex.stepKg) || 2.5;
+          const ctrls = document.createElement('div');
+          ctrls.className = 'workout-controls';
+          [
+            { label: '-1 Rep', fn: function () { ex.reps = Math.max(1, (Number(ex.reps) || 1) - 1); } },
+            { label: '+1 Rep', fn: function () { ex.reps = (Number(ex.reps) || 0) + 1; } },
+            { label: '-' + step + 'kg', fn: function () { ex.weightKg = Math.max(0, Number(ex.weightKg || 0) - step); } },
+            { label: '+' + step + 'kg', fn: function () { ex.weightKg = Number(ex.weightKg || 0) + step; } },
+          ].forEach(function (c) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'workout-ctrl-btn';
+            b.textContent = c.label;
+            b.addEventListener('click', function () {
+              c.fn();
+              saveWorkoutDraft();
+              renderWorkoutView();
+            });
+            ctrls.appendChild(b);
+          });
+          card.appendChild(ctrls);
+          el.workoutExerciseList.appendChild(card);
+        });
       }
 
       function renderHeader() {
@@ -1945,6 +2149,11 @@
           row.appendChild(left);
 
           if (ytId) {
+            const btnGroup = document.createElement('div');
+            btnGroup.style.display = 'flex';
+            btnGroup.style.gap = '6px';
+            btnGroup.style.flexShrink = '0';
+
             const watchBtn = document.createElement('button');
             watchBtn.type = 'button';
             watchBtn.className = 'icon-btn';
@@ -1954,7 +2163,7 @@
               if (!iframe) {
                 iframe = document.createElement('iframe');
                 iframe.className = 'yt-frame';
-                iframe.src = 'https://www.youtube-nocookie.com/embed/' + ytId;
+                iframe.src = 'https://www.youtube.com/embed/' + ytId;
                 iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
                 iframe.allowFullscreen = true;
                 wrapper.appendChild(iframe);
@@ -1964,7 +2173,19 @@
                 watchBtn.textContent = hidden ? '▶ Watch' : 'Hide';
               }
             });
-            row.appendChild(watchBtn);
+
+            const ytExt = document.createElement('a');
+            ytExt.className = 'icon-btn';
+            ytExt.style.textDecoration = 'none';
+            ytExt.href = item.url || ('https://www.youtube.com/watch?v=' + ytId);
+            ytExt.target = '_blank';
+            ytExt.rel = 'noopener noreferrer';
+            ytExt.title = 'Open in YouTube app (updates your YouTube feed)';
+            ytExt.textContent = 'YT ↗';
+
+            btnGroup.appendChild(watchBtn);
+            btnGroup.appendChild(ytExt);
+            row.appendChild(btnGroup);
           } else {
             const badge = document.createElement('span');
             badge.className = 'pill accent';
@@ -2234,8 +2455,17 @@
         el.feedbackBox.className = 'feedback-box ' + (isCorrect ? 'correct' : 'wrong');
         el.feedbackTitle.textContent = isCorrect ? 'Correct! (1.0)' : 'Missed — logged to MISSED_BANK: (0.0)';
         el.feedbackExplanation.textContent = explanation;
-        if (!isCorrect && q.resource_url) {
-          el.questionResourceBtn.href = q.resource_url;
+        if (!isCorrect) {
+          if (q.resource_url) {
+            el.questionResourceBtn.href = q.resource_url;
+            el.questionResourceBtn.textContent = extractYoutubeId(q.resource_url)
+              ? 'Watch Recommended Video on YouTube ↗'
+              : 'Open External Resource ↗';
+          } else {
+            const query = encodeURIComponent((q.topic || '') + ' ' + String(q.prompt || '').slice(0, 80));
+            el.questionResourceBtn.href = 'https://www.youtube.com/results?search_query=' + query;
+            el.questionResourceBtn.textContent = '🔍 Find Explainer on YouTube ↗';
+          }
           el.questionResourceBtn.classList.remove('hidden');
         } else {
           el.questionResourceBtn.classList.add('hidden');
@@ -2378,6 +2608,63 @@
         const code = currentLessonCode() || 'primer';
         saved[code] = Object.assign({}, saved[code], { primerAudio: el.primerAudioDoneCheckbox.checked });
         writeJsonStorage(STORAGE_KEYS.REMEDIATION, saved);
+      });
+      el.domainStudyBtn.addEventListener('click', function () { setDomain('study'); });
+      el.domainWorkoutBtn.addEventListener('click', function () { setDomain('workout'); });
+      el.switchDayBtn.addEventListener('click', function () {
+        const w = (state.data && state.data.workout) || {};
+        state.workoutDay = state.workoutDay === 'A' ? 'B' : 'A';
+        const src = state.workoutDay === 'B' ? (w.exercisesB || []) : (w.exercisesA || []);
+        state.workoutExercises = src.map(function (ex) { return Object.assign({}, ex, { done: false }); });
+        saveWorkoutDraft();
+        renderWorkoutView();
+      });
+      el.sickPauseBtn.addEventListener('click', async function () {
+        const w = (state.data && state.data.workout) || {};
+        const nextPause = !Boolean(w.isPaused);
+        w.isPaused = nextPause;
+        if (nextPause) {
+          w.pausedUntil = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+        }
+        renderWorkoutView();
+        if (state.apiUrl && navigator.onLine) {
+          try {
+            const res = await postToAppsScript({ action: 'toggle_sick_pause', pause: nextPause });
+            if (res && res.ok && res.workout) {
+              state.data.workout = res.workout;
+              renderWorkoutView();
+            }
+          } catch (_) {}
+        }
+      });
+      el.finishWorkoutBtn.addEventListener('click', async function () {
+        const payload = {
+          action: 'finish_workout',
+          day: state.workoutDay,
+          exercises: state.workoutExercises,
+        };
+        if (!state.apiUrl) {
+          localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
+          showBanner('Demo Workout ' + state.workoutDay + ' complete!', 'success');
+          return;
+        }
+        el.finishWorkoutBtn.disabled = true;
+        el.finishWorkoutBtn.textContent = 'Syncing...';
+        try {
+          const res = await postToAppsScript(payload);
+          if (!res.ok) throw new Error(res.error || 'Sync failed');
+          localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
+          if (res.workout) state.data.workout = res.workout;
+          initWorkoutState();
+          renderWorkoutView();
+          showBanner('Workout ' + payload.day + ' saved to Sheet!', 'success');
+        } catch (err) {
+          queuePayload(payload);
+          showBanner('Offline: workout queued to sync (' + err.message + ').', 'warn');
+        } finally {
+          el.finishWorkoutBtn.disabled = false;
+          el.finishWorkoutBtn.textContent = 'Finish Workout & Sync';
+        }
       });
       el.tabCoreBtn.addEventListener('click', function () { setMode('core'); });
       el.tabProjectBtn.addEventListener('click', function () { setMode('project'); });

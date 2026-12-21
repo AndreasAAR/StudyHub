@@ -20,6 +20,8 @@ const ALLOWED_TABS = {
   SK_TECH_MEDICAL_TRACKER: 'SK_Tech_Medical_Tracker',
   HUMAN_STUDY_ROUTINE: '_Human_Study_Routine',
   STREAK_GOALS: 'Streak_Goals:',
+  WORKOUT_PLAN: 'Workout_Plan',
+  WORKOUT_LOG: 'Workout_Log',
 };
 
 const ALLOWED_TAB_SET = Object.keys(ALLOWED_TABS).reduce(function (acc, k) {
@@ -49,6 +51,7 @@ function doGet(e) {
     const notebookUrl = resolveNotebookUrl_(gemini.Pillar_Notebook_URLs, activeArc, sprint.currentLesson);
     const shortPrimers = readShortPrimers_(ss, gemini);
     const managedCourses = readManagedCourses_(ss);
+    const workout = readWorkoutState_(ss);
     const newsItems = parseNewsDigest_(gemini);
     const combinedNews = newsItems.length > 0 ? newsItems : sprint.newsItems;
 
@@ -78,6 +81,7 @@ function doGet(e) {
       mediaRecommendations: parseMediaList_(gemini.Study_Media_Recommendations || gemini.Cadence_O_Reilly_Media),
       managedCourses: managedCourses,
       shortPrimers: shortPrimers,
+      workout: workout,
       newsDigest: combinedNews,
       habits: habits,
       serverTime: new Date().toISOString(),
@@ -125,6 +129,24 @@ function doPost(e) {
       PropertiesService.getScriptProperties().setProperty('KHAN_WEEK_DONE', payload.khanDone ? weekKey : '');
       const habits = readStreakGoals_(ss);
       return jsonResponse_({ ok: true, habits: habits, savedAt: now.toISOString() });
+    }
+
+    if (payload.action === 'finish_workout') {
+      const workout = logWorkoutSession_(ss, payload, now, todayIso);
+      return jsonResponse_({ ok: true, workout: workout, savedAt: now.toISOString() });
+    }
+
+    if (payload.action === 'toggle_sick_pause') {
+      const props = PropertiesService.getScriptProperties();
+      if (payload.pause) {
+        const until = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+        const untilIso = Utilities.formatDate(until, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+        props.setProperty('WORKOUT_PAUSED_UNTIL', untilIso);
+      } else {
+        props.setProperty('WORKOUT_PAUSED_UNTIL', '');
+      }
+      const workout = readWorkoutState_(ss);
+      return jsonResponse_({ ok: true, workout: workout, savedAt: now.toISOString() });
     }
 
     const scorePct = Number(payload.scorePct) || 0;
@@ -1057,6 +1079,133 @@ function setupStudyHubTabs() {
       }
     });
   }
+
+  // 4. Ensure computer-friendly Workout_Plan & Workout_Log tabs exist (leaves _Human_Workout_Routine untouched)
+  let workoutPlan = ss.getSheetByName(ALLOWED_TABS.WORKOUT_PLAN);
+  if (!workoutPlan) {
+    workoutPlan = ss.insertSheet(ALLOWED_TABS.WORKOUT_PLAN);
+    workoutPlan.appendRow(['Day', 'Order', 'Exercise', 'Sets', 'Reps', 'Weight_kg', 'Step_kg', 'Notes']);
+    [
+      ['A', 1, 'Squat', 3, 8, 80, 2.5, ''],
+      ['A', 2, 'Bench Press', 3, 8, 65, 2.5, ''],
+      ['A', 3, 'Barbell Row', 3, 8, 60, 2.5, ''],
+      ['B', 1, 'Deadlift / RDL', 3, 6, 90, 2.5, ''],
+      ['B', 2, 'Overhead Press', 3, 8, 42.5, 2.5, ''],
+      ['B', 3, 'Pull-Ups / Lat Pulldown', 3, 8, 65, 2.5, ''],
+    ].forEach(function (r) { workoutPlan.appendRow(r); });
+  }
+  let workoutLog = ss.getSheetByName(ALLOWED_TABS.WORKOUT_LOG);
+  if (!workoutLog) {
+    workoutLog = ss.insertSheet(ALLOWED_TABS.WORKOUT_LOG);
+    workoutLog.appendRow(['Timestamp', 'Day', 'Exercises_JSON', 'Notes']);
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Workout Mode (ABA / BAB 3x/week + Freezes + Sick Pause)                    */
+/* -------------------------------------------------------------------------- */
+
+function readWorkoutState_(ss) {
+  const props = PropertiesService.getScriptProperties();
+  const tz = Session.getScriptTimeZone();
+  const now = new Date();
+  const todayIso = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+  const thisWeek = currentWeekKey_(now);
+
+  const pausedUntil = props.getProperty('WORKOUT_PAUSED_UNTIL') || '';
+  const isPaused = Boolean(pausedUntil && pausedUntil >= todayIso);
+  const streak = Number(props.getProperty('WORKOUT_STREAK')) || 0;
+  const rawFreezes = props.getProperty('WORKOUT_FREEZES');
+  const freezes = (rawFreezes === null || rawFreezes === '') ? 2 : Math.max(0, Math.min(3, Number(rawFreezes) || 0));
+
+  const exercisesA = [];
+  const exercisesB = [];
+  const planSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_PLAN);
+  if (planSheet) {
+    const rows = planSheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      const r = rows[i];
+      const day = String(r[0] || '').trim().toUpperCase();
+      const name = String(r[2] || '').trim();
+      if (!name || (day !== 'A' && day !== 'B')) continue;
+      const item = {
+        rowIndex: i + 1,
+        day: day,
+        order: Number(r[1]) || i,
+        exercise: name,
+        sets: Number(r[3]) || 3,
+        reps: Number(r[4]) || 8,
+        weightKg: Number(r[5]) || 0,
+        stepKg: Number(r[6]) || 2.5,
+        notes: String(r[7] || ''),
+      };
+      if (day === 'A') exercisesA.push(item);
+      else exercisesB.push(item);
+    }
+  }
+
+  let lastDay = '';
+  let sessionsThisWeek = 0;
+  const logSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_LOG);
+  if (logSheet) {
+    const rows = logSheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      const ts = rows[i][0];
+      const dStr = String(rows[i][1] || '').trim().toUpperCase();
+      if (dStr === 'A' || dStr === 'B') lastDay = dStr;
+      if (ts) {
+        const dt = isDate_(ts) ? ts : new Date(String(ts));
+        if (isFinite(dt.getTime()) && currentWeekKey_(dt) === thisWeek) {
+          sessionsThisWeek++;
+        }
+      }
+    }
+  }
+
+  return {
+    nextDay: lastDay === 'A' ? 'B' : 'A',
+    lastDay: lastDay,
+    sessionsThisWeek: sessionsThisWeek,
+    weeklyGoal: 3,
+    streak: streak,
+    freezes: freezes,
+    maxFreezes: 3,
+    pausedUntil: pausedUntil,
+    isPaused: isPaused,
+    exercisesA: exercisesA,
+    exercisesB: exercisesB,
+  };
+}
+
+function logWorkoutSession_(ss, payload, now, todayIso) {
+  const props = PropertiesService.getScriptProperties();
+  const day = String(payload.day || 'A').trim().toUpperCase() === 'B' ? 'B' : 'A';
+  const exercises = Array.isArray(payload.exercises) ? payload.exercises : [];
+
+  const logSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_LOG);
+  if (logSheet) {
+    logSheet.appendRow([now.toISOString(), day, JSON.stringify(exercises), String(payload.notes || '')]);
+  }
+
+  const planSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_PLAN);
+  if (planSheet) {
+    exercises.forEach(function (ex) {
+      const rowIdx = Number(ex.rowIndex) || 0;
+      if (rowIdx >= 2) {
+        planSheet.getRange(rowIdx, 5).setValue(Number(ex.reps) || 0);
+        planSheet.getRange(rowIdx, 6).setValue(Number(ex.weightKg) || 0);
+      }
+    });
+  }
+
+  const prevLast = props.getProperty('WORKOUT_LAST_DATE') || '';
+  if (prevLast !== todayIso) {
+    const nextStreak = (Number(props.getProperty('WORKOUT_STREAK')) || 0) + 1;
+    props.setProperty('WORKOUT_STREAK', String(nextStreak));
+    props.setProperty('WORKOUT_LAST_DATE', todayIso);
+  }
+  props.setProperty('WORKOUT_PAUSED_UNTIL', '');
+  return readWorkoutState_(ss);
 }
 
 function toBool_(val) {
