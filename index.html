@@ -841,6 +841,8 @@
 
       <div class="banner warn hidden" id="workoutPausedBanner"></div>
 
+      <div class="muted-text" style="font-size:12px;padding:0 2px;">💡 <strong>Double progression:</strong> Hit all sets cleanly → tap <em>Raise rep? (+1)</em>. At top of range (16 or 20) → raise kg &amp; reset to 8 or 12.</div>
+
       <div id="workoutExerciseList" style="display:flex;flex-direction:column;gap:12px;"></div>
 
       <button class="btn btn-success" id="finishWorkoutBtn" type="button">Finish Workout &amp; Sync</button>
@@ -1793,6 +1795,27 @@
               : ('🔥 Warm-up: ' + roundW(0.6) + ' kg (60%)');
             hintsRow.appendChild(warmupHint);
           }
+          if (ex.done && Number(ex.reps) < maxRep) {
+            if (!ex.repRaised) {
+              const raiseRepBtn = document.createElement('button');
+              raiseRepBtn.type = 'button';
+              raiseRepBtn.className = 'icon-btn';
+              raiseRepBtn.style.cssText = 'font-size:12px;padding:4px 8px;border-color:var(--accent);color:var(--accent);';
+              raiseRepBtn.textContent = 'Raise rep? (+1)';
+              raiseRepBtn.addEventListener('click', function () {
+                ex.reps = (Number(ex.reps) || 0) + 1;
+                ex.repRaised = true;
+                saveWorkoutDraft();
+                renderWorkoutView();
+              });
+              hintsRow.appendChild(raiseRepBtn);
+            } else {
+              const raisedTag = document.createElement('span');
+              raisedTag.style.cssText = 'font-size:12px;color:var(--success);padding:4px 6px;';
+              raisedTag.textContent = '✓ +1 rep';
+              hintsRow.appendChild(raisedTag);
+            }
+          }
           if (Number(ex.reps) > minRep) {
             const levelBtn = document.createElement('button');
             levelBtn.type = 'button';
@@ -1829,27 +1852,6 @@
             setsRow.appendChild(sb);
           }
           card.appendChild(setsRow);
-
-          const step = 1;
-          const ctrls = document.createElement('div');
-          ctrls.className = 'workout-controls';
-          ctrls.style.gridTemplateColumns = 'repeat(2, 1fr)';
-          [
-            { label: '-' + step + 'kg', fn: function () { ex.weightKg = Math.max(0, Number(ex.weightKg || 0) - step); } },
-            { label: '+' + step + 'kg', fn: function () { ex.weightKg = Number(ex.weightKg || 0) + step; } },
-          ].forEach(function (c) {
-            const b = document.createElement('button');
-            b.type = 'button';
-            b.className = 'workout-ctrl-btn';
-            b.textContent = c.label;
-            b.addEventListener('click', function () {
-              c.fn();
-              saveWorkoutDraft();
-              renderWorkoutView();
-            });
-            ctrls.appendChild(b);
-          });
-          card.appendChild(ctrls);
           el.workoutExerciseList.appendChild(card);
         });
       }
