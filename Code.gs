@@ -59,6 +59,8 @@ function doGet(e) {
       progressPct: progressPct,
       visualRotationIndex: gemini.Visual_Rotation_Index || '[V-1/5]',
       currentLesson: sprint.currentLesson,
+      pendingLessons: sprint.pendingLessons,
+      projectLessons: sprint.projectLessons,
       quizQuestions: sprint.quizQuestions,
       missedBank: {
         count: sprint.missedBankCount,
@@ -70,8 +72,8 @@ function doGet(e) {
         items: sprint.stickingPointItems,
       },
       notebookUrl: notebookUrl,
-      primerNotebookUrl: resolveUrlByKey_(gemini.Primer_Notebook_URL || gemini.Pillar_Notebook_URLs, 'primer', notebookUrl),
-      newsNotebookUrl: resolveUrlByKey_(gemini.News_Notebook_URL || gemini.Pillar_Notebook_URLs, 'news', notebookUrl),
+      primerNotebookUrl: (shortPrimers.lesson && shortPrimers.lesson.notebookUrl) || resolveUrlByKey_(gemini.Primer_Notebook_URL || gemini.Pillar_Notebook_URLs, ['primer', 'primers', 'short_primers'], notebookUrl),
+      newsNotebookUrl: resolveUrlByKey_(gemini.News_Notebook_URL || gemini.Pillar_Notebook_URLs, ['news', 'tech_news', 'news_pulse'], notebookUrl),
       mediaSlot: resolveMediaSlot_(gemini),
       mediaRecommendations: parseMediaList_(gemini.Study_Media_Recommendations || gemini.Cadence_O_Reilly_Media),
       managedCourses: managedCourses,
@@ -110,6 +112,21 @@ function doPost(e) {
     const audioDone = Boolean(payload.audio_done);
     const lessonCode = String(payload.lessonCode || '');
     const rowIndex = Number(payload.rowIndex) || 0;
+    if (payload.action === 'toggle_duolingo') {
+      const habits = updateStreakGoals_(ss, {
+        duolingoDone: Boolean(payload.duolingoDone),
+        todayIso: todayIso,
+      });
+      return jsonResponse_({ ok: true, habits: habits, savedAt: now.toISOString() });
+    }
+
+    if (payload.action === 'toggle_khan') {
+      const weekKey = currentWeekKey_(now);
+      PropertiesService.getScriptProperties().setProperty('KHAN_WEEK_DONE', payload.khanDone ? weekKey : '');
+      const habits = readStreakGoals_(ss);
+      return jsonResponse_({ ok: true, habits: habits, savedAt: now.toISOString() });
+    }
+
     const scorePct = Number(payload.scorePct) || 0;
     const passed = scorePct >= PASS_THRESHOLD_PCT;
 
@@ -247,6 +264,8 @@ function readSprintLessons_(ss, activeArc) {
       stickingPointCount: 0,
       stickingPointItems: [],
       newsItems: [],
+      pendingLessons: [],
+      projectLessons: [],
       completedLessons: 0,
       totalLessons: 0,
     };
@@ -262,6 +281,8 @@ function readSprintLessons_(ss, activeArc) {
       stickingPointCount: 0,
       stickingPointItems: [],
       newsItems: [],
+      pendingLessons: [],
+      projectLessons: [],
       completedLessons: 0,
       totalLessons: 0,
     };
@@ -279,12 +300,15 @@ function readSprintLessons_(ss, activeArc) {
   const colFeedback = findCol_(headers, ['last_attempt_feedback_and_next_review', 'feedback', 'next_review']);
   const colSticking = findCol_(headers, ['sticking_point', 'sticking point']);
   const colRemediationUrl = findCol_(headers, ['remediation_url', 'resource_url', 'external_resource']);
+  const colNotebookUrl = findCol_(headers, ['notebooklm_url', 'notebook_url', 'notebooklm']);
 
   const missedBankItems = [];
   const missedBankQuestions = [];
   const allMissedQuestions = [];
   const stickingPointItems = [];
   const newsItems = [];
+  const pendingLessons = [];
+  const projectLessons = [];
   let completedLessons = 0;
   let totalLessons = 0;
   let firstPendingLesson = null;
@@ -367,6 +391,7 @@ function readSprintLessons_(ss, activeArc) {
       audio_done: colAudio >= 0 ? toBool_(r[colAudio]) : false,
       sticking_point: stickingTag,
       remediationUrl: colRemediationUrl >= 0 ? String(r[colRemediationUrl] || '').trim() : '',
+      notebookUrl: colNotebookUrl >= 0 ? String(r[colNotebookUrl] || '').trim() : '',
       feedback: colFeedback >= 0 ? String(r[colFeedback] || '') : '',
       isDayB: hasSticking,
       rawQuiz: colQuiz >= 0 ? String(r[colQuiz] || '') : '',
@@ -378,7 +403,33 @@ function readSprintLessons_(ss, activeArc) {
       if (!oldestStickingLesson) oldestStickingLesson = lessonObj;
     }
 
-    if (!isPassed && !firstPendingLesson) {
+    if (!isPassed) {
+      if (/^\[(BP|TP)-D\.\d+\]/i.test(rawCode)) {
+        projectLessons.push({
+          rowIndex: lessonObj.rowIndex,
+          code: lessonObj.code,
+          title: lessonObj.title,
+          studyMaterial: lessonObj.studyMaterial,
+          status: lessonObj.status,
+          quizQuestions: parseQuizQuestions_(lessonObj.rawQuiz, lessonObj.rawAnswers, false, lessonObj.feedback),
+        });
+      } else {
+        pendingLessons.push({
+          rowIndex: lessonObj.rowIndex,
+          code: lessonObj.code,
+          title: lessonObj.title,
+          studyMaterial: lessonObj.studyMaterial,
+          status: lessonObj.status,
+          audio_done: lessonObj.audio_done,
+          isDayB: lessonObj.isDayB,
+          remediationUrl: lessonObj.remediationUrl,
+          notebookUrl: lessonObj.notebookUrl,
+          quizQuestions: parseQuizQuestions_(lessonObj.rawQuiz, lessonObj.rawAnswers, lessonObj.isDayB, lessonObj.feedback),
+        });
+      }
+    }
+
+    if (!isPassed && !firstPendingLesson && !/^\[(BP|TP)-D\.\d+\]/i.test(rawCode)) {
       firstPendingLesson = lessonObj;
     }
     if (!isPassed && isBookArc && !arcMatchedPendingLesson && /^\[B[-_]/i.test(rawCode)) {
@@ -420,6 +471,8 @@ function readSprintLessons_(ss, activeArc) {
     stickingPointCount: stickingPointItems.length,
     stickingPointItems: stickingPointItems.slice(0, 3),
     newsItems: newsItems,
+    pendingLessons: pendingLessons,
+    projectLessons: projectLessons,
     completedLessons: completedLessons,
     totalLessons: totalLessons,
   };
@@ -476,6 +529,7 @@ function writeSprintAttempt_(ss, info) {
   const colFeedback = findCol_(headers, ['last_attempt_feedback_and_next_review', 'feedback', 'next_review']);
   const colSticking = findCol_(headers, ['sticking_point', 'sticking point']);
   const colRemediationUrl = findCol_(headers, ['remediation_url', 'resource_url', 'external_resource']);
+  const colNotebookUrl = findCol_(headers, ['notebooklm_url', 'notebook_url', 'notebooklm']);
 
   const failedIds = info.answers
     .filter(function (a) { return Number(a.score) < 1; })
@@ -569,36 +623,111 @@ function parseStreakNum_(row) {
   return 0;
 }
 
+function computeStreakLevel_(streak) {
+  if (streak >= 100) return { level: 5, title: 'Master', nextAt: 150 };
+  if (streak >= 50) return { level: 4, title: 'Architect', nextAt: 100 };
+  if (streak >= 21) return { level: 3, title: 'Specialist', nextAt: 50 };
+  if (streak >= 7) return { level: 2, title: 'Builder', nextAt: 21 };
+  return { level: 1, title: 'Explorer', nextAt: 7 };
+}
+
+function getFreezes_() {
+  const props = PropertiesService.getScriptProperties();
+  const raw = props.getProperty('STUDY_FREEZES');
+  if (raw === null || raw === '') return 2;
+  return Math.max(0, Math.min(3, Number(raw) || 0));
+}
+
+function setFreezes_(val) {
+  const clamped = Math.max(0, Math.min(3, Number(val) || 0));
+  PropertiesService.getScriptProperties().setProperty('STUDY_FREEZES', String(clamped));
+  return clamped;
+}
+
+function daysBetweenIso_(isoA, isoB) {
+  if (!isoA || !isoB) return 999;
+  const a = new Date(isoA + 'T00:00:00Z').getTime();
+  const b = new Date(isoB + 'T00:00:00Z').getTime();
+  if (!isFinite(a) || !isFinite(b)) return 999;
+  return Math.round((b - a) / (24 * 60 * 60 * 1000));
+}
+
+function currentWeekKey_(dateObj) {
+  return Utilities.formatDate(dateObj || new Date(), Session.getScriptTimeZone(), "yyyy-'W'ww");
+}
+
 function readStreakGoals_(ss) {
   const sheet = getAllowedSheet_(ss, ALLOWED_TABS.STREAK_GOALS);
-  if (!sheet) return { studyStreak: 0, duolingoStreak: 0, duolingoDoneToday: false };
+  const now = new Date();
+  const todayIso = Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const weekKey = currentWeekKey_(now);
+  const khanWeekSaved = PropertiesService.getScriptProperties().getProperty('KHAN_WEEK_DONE') || '';
+  const freezes = getFreezes_();
+  const out = {
+    studyStreak: 0,
+    studyDoneToday: false,
+    freezes: freezes,
+    maxFreezes: 3,
+    level: 1,
+    levelTitle: 'Explorer',
+    nextLevelAt: 7,
+    duolingoStreak: 0,
+    duolingoDoneToday: false,
+    khanDoneThisWeek: (khanWeekSaved === weekKey),
+  };
+  if (!sheet) return out;
 
   const rows = sheet.getDataRange().getValues();
-  const out = { studyStreak: 0, duolingoStreak: 0, duolingoDoneToday: false };
-
   for (let i = 0; i < rows.length; i++) {
     const label = String(rows[i][0] || '').trim().toLowerCase();
     if (label === 'study') {
       out.studyStreak = parseStreakNum_(rows[i]);
+      const lastCell = rows[i][2];
+      const lastStr = isDate_(lastCell)
+        ? Utilities.formatDate(lastCell, Session.getScriptTimeZone(), 'yyyy-MM-dd')
+        : String(lastCell || '').trim().slice(0, 10);
+      out.studyDoneToday = (lastStr === todayIso);
     } else if (label === 'duolingo') {
       out.duolingoStreak = parseStreakNum_(rows[i]);
       out.duolingoDoneToday = toBool_(rows[i][2]);
     }
   }
+  const lvl = computeStreakLevel_(out.studyStreak);
+  out.level = lvl.level;
+  out.levelTitle = lvl.title;
+  out.nextLevelAt = lvl.nextAt;
   return out;
 }
 
 function updateStreakGoals_(ss, opts) {
   const sheet = getAllowedSheet_(ss, ALLOWED_TABS.STREAK_GOALS);
-  if (!sheet) return { studyStreak: 0, duolingoStreak: 0, duolingoDoneToday: false };
+  if (!sheet) return readStreakGoals_(ss);
 
   const rows = sheet.getDataRange().getValues();
   for (let i = 0; i < rows.length; i++) {
     const label = String(rows[i][0] || '').trim().toLowerCase();
     if (label === 'study' && opts.studyPassed) {
-      const lastDate = String(rows[i][2] || '');
-      if (lastDate !== opts.todayIso) {
-        const next = (Number(rows[i][1]) || 0) + 1;
+      const lastCell = rows[i][2];
+      const lastIso = isDate_(lastCell)
+        ? Utilities.formatDate(lastCell, Session.getScriptTimeZone(), 'yyyy-MM-dd')
+        : String(lastCell || '').trim().slice(0, 10);
+
+      if (lastIso !== opts.todayIso) {
+        const current = parseStreakNum_(rows[i]);
+        const gap = daysBetweenIso_(lastIso, opts.todayIso);
+        let freezes = getFreezes_();
+        let next = 1;
+
+        if (gap <= 1 || !lastIso) {
+          next = current + 1;
+          if (next > 0 && next % 7 === 0 && freezes < 3) {
+            freezes = setFreezes_(freezes + 1);
+          }
+        } else if (gap === 2 && freezes > 0) {
+          // Missed 1 day: consume 1 freeze to save and advance the streak
+          freezes = setFreezes_(freezes - 1);
+          next = current + 1;
+        }
         sheet.getRange(i + 1, 2).setValue(next);
         sheet.getRange(i + 1, 3).setValue(opts.todayIso);
       }
@@ -607,6 +736,29 @@ function updateStreakGoals_(ss, opts) {
     }
   }
   return readStreakGoals_(ss);
+}
+
+/**
+ * Optional daily email reminder: attach to a Time-Driven Trigger in Apps Script
+ * (e.g. Daily 19:00-20:00). Only sends if today's Study session is not done yet.
+ */
+function sendDailyNudge() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const habits = readStreakGoals_(ss);
+  if (habits.studyDoneToday) return;
+
+  const props = PropertiesService.getScriptProperties();
+  const recipient = props.getProperty('NUDGE_EMAIL') || Session.getActiveUser().getEmail();
+  if (!recipient) return;
+
+  const appUrl = props.getProperty('STUDYHUB_APP_URL') || 'https://andreasaar.github.io/StudyHub/';
+  const subject = '⚠️ StudyHub: ' + habits.studyStreak + 'd Streak at risk (' + habits.freezes + '/' + habits.maxFreezes + ' freezes left)';
+  const body =
+    'Your ' + habits.studyStreak + '-day Study streak (Lvl ' + habits.level + ' · ' + habits.levelTitle + ') is still pending today.\n' +
+    'Freezes remaining: ' + habits.freezes + '/' + habits.maxFreezes + '\n\n' +
+    'Open StudyHub: ' + appUrl;
+
+  MailApp.sendEmail(recipient, subject, body);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -624,25 +776,68 @@ function computeArcProgressPct_(activeArc, gemini, sprint) {
 
 function resolveNotebookUrl_(rawUrls, activeArc, currentLesson) {
   const fallback = 'https://notebooklm.google.com/';
+  if (currentLesson && currentLesson.notebookUrl && currentLesson.notebookUrl.indexOf('http') === 0) {
+    return currentLesson.notebookUrl;
+  }
   if (!rawUrls) return fallback;
   const s = String(rawUrls).trim();
   if (s.indexOf('http') === 0) return s.split(/\s+/)[0];
+
+  const code = currentLesson && currentLesson.code ? String(currentLesson.code) : '';
+  const prefixMatch = code.match(/^\[([A-Za-z0-9]+)/);
+  const prefix = prefixMatch ? prefixMatch[1] : '';
+
   try {
     const map = JSON.parse(s);
-    if (currentLesson && map[currentLesson.code]) return map[currentLesson.code];
-    if (map[activeArc]) return map[activeArc];
-  } catch (_) {}
+    if (code && map[code]) return map[code];
+    if (prefix && map[prefix]) return map[prefix];
+    if (activeArc && map[activeArc]) return map[activeArc];
+    if (/book/i.test(String(activeArc || '')) && (map.Book || map.book)) return map.Book || map.book;
+    const keys = Object.keys(map);
+    for (let i = 0; i < keys.length; i++) {
+      if (String(map[keys[i]] || '').indexOf('http') === 0) return map[keys[i]];
+    }
+  } catch (_) {
+    // Plain-text fallback: e.g. "P1: https://notebooklm.google.com/... | Book: https://..."
+    const segments = s.split(/[\r\n|;]+/);
+    const needles = [code, prefix, activeArc, /book/i.test(String(activeArc || '')) ? 'book' : ''].filter(Boolean);
+    for (let n = 0; n < needles.length; n++) {
+      const needle = needles[n].toLowerCase();
+      for (let i = 0; i < segments.length; i++) {
+        if (segments[i].toLowerCase().indexOf(needle) !== -1) {
+          const urlM = segments[i].match(/https?:\/\/[^\s,;"']+/);
+          if (urlM) return urlM[0];
+        }
+      }
+    }
+    const anyUrl = s.match(/https?:\/\/[^\s,;"']+/);
+    if (anyUrl) return anyUrl[0];
+  }
   return fallback;
 }
 
-function resolveUrlByKey_(rawUrls, key, fallback) {
+function resolveUrlByKey_(rawUrls, keys, fallback) {
   if (!rawUrls) return fallback || 'https://notebooklm.google.com/';
   const s = String(rawUrls).trim();
   if (s.indexOf('http') === 0) return s.split(/\s+/)[0];
+  const keyList = Array.isArray(keys) ? keys : [keys];
   try {
     const map = JSON.parse(s);
-    if (map[key]) return map[key];
-  } catch (_) {}
+    for (let i = 0; i < keyList.length; i++) {
+      if (map[keyList[i]]) return map[keyList[i]];
+    }
+  } catch (_) {
+    const segments = s.split(/[\r\n|;]+/);
+    for (let k = 0; k < keyList.length; k++) {
+      const needle = String(keyList[k]).toLowerCase();
+      for (let i = 0; i < segments.length; i++) {
+        if (segments[i].toLowerCase().indexOf(needle) !== -1) {
+          const urlM = segments[i].match(/https?:\/\/[^\s,;"']+/);
+          if (urlM) return urlM[0];
+        }
+      }
+    }
+  }
   return fallback || 'https://notebooklm.google.com/';
 }
 
@@ -694,6 +889,7 @@ function readShortPrimers_(ss, gemini) {
       const colAnswerKey = findCol_(headers, ['answer_key', 'answer keys', 'rubric', 'answers']);
       const colSummary = findCol_(headers, ['summary', 'primer_summary', 'notes']);
       const colMaterial = findCol_(headers, ['study_material', 'study material', 'theory', 'guide']);
+      const colNotebookUrl = findCol_(headers, ['notebooklm_url', 'notebook_url', 'notebooklm']);
 
       for (let i = 1; i < rows.length; i++) {
         const r = rows[i];
@@ -708,6 +904,7 @@ function readShortPrimers_(ss, gemini) {
           title: colTitle >= 0 ? String(r[colTitle] || code) : code,
           summary: colSummary >= 0 ? String(r[colSummary] || '') : '',
           studyMaterial: colMaterial >= 0 ? String(r[colMaterial] || '').trim() : '',
+          notebookUrl: colNotebookUrl >= 0 ? String(r[colNotebookUrl] || '').trim() : '',
           status: colStatus >= 0 ? String(r[colStatus] || 'Pending') : 'Pending',
         };
         const rawQuiz = colQuiz >= 0 ? String(r[colQuiz] || '') : '';
@@ -778,16 +975,22 @@ function isDate_(val) {
  * `Study_Material`), and `Gemini_Updated_Data` keys exist deterministically.
  */
 const STUDYHUB_CONTRACT = {
-  version: '2026-12-19',
+  version: '2026-12-21',
   tabs: {
-    Sprint_Lessons_Log: 'Lesson_Code ([B-Ch.N], [B-Ext.1], [B-Finisher], [BP-D.N], [P1-D.N], [TP-D.N]), Title, Study_Material (1500-2500w Markdown, theme/metaphor, emoji headings, > callouts, comparison table, ```mermaid), Status (Pending|Passed|STICKING_POINT), Audio_Done, Quiz_Questions (5-10 JSON: single_select, multi_select, open_ended with rubric), Remediation_URL',
+    Sprint_Lessons_Log: 'Lesson_Code ([B-Ch.N], [B-Ext.1], [B-Finisher], [BP-D.N], [P1-D.N], [TP-D.N]), Title, Study_Material (1500-2500w Markdown), Status (Pending|Passed|STICKING_POINT), Audio_Done, Quiz_Questions (5-10 JSON: single_select, multi_select, open_ended with rubric), Remediation_URL',
     Short_Primers: 'Primer_Code ([Primer-N]), Title, Summary, Study_Material (Markdown+Mermaid, zero internal/work project specifics), Status, Quiz_Questions (5-10 JSON)',
     Gemini_Updated_Data: '[Owner: Standard_Study] keys: Study_Media_Recommendations, Primer_Media_Recommendations (instructional/whiteboard tech videos only, NO founder-hype podcasts), Tech_News_Digest (JSON array), Primer_Notebook_URL, News_Notebook_URL',
     Tech_Curriculum_Tracker: 'Course, Provider, Next_Chunk ([DLAI-x.y]), URL, Status (In Progress|Ongoing|Completed)',
   },
   rules: [
     'Never put paragraphs in Lesson_Code; keep Lesson_Code short.',
-    'Quiz_Questions must always be a valid JSON array of 5 or 10 items (never plain-text numbered lists).',
+    'Quiz_Questions must always be a valid JSON array of 5 or 10 items (never plain-text numbered lists). Prefer scenario / "debug this" questions over definition trivia.',
+    'Delayed recall: Keep today\'s new Study_Material on the new row while keeping the previous session\'s lesson Pending for today\'s quiz.',
+    'Contrastive Day B: On STICKING_POINT recaps, explicitly contrast confused concepts using > ⚠️ **Pitfall:** callouts.',
+    'Chunked visuals: Place 2-3 small, focused ```mermaid diagrams (3-7 nodes each) directly inside the sections they explain, rather than one large graph.',
+    'Synthesis: End Study_Material with 1 concise integration ```mermaid diagram (when modules connect) OR a decision-tree ```mermaid flowchart / comparison table (when contrasting alternatives).',
+    'Pedagogic clarity: Teach from first principles with a distinct theme/analogy, define acronyms on first use, and use > callouts + comparison tables only where they genuinely clarify.',
+    'NotebookLM URLs: Write active notebook URLs into Pillar_Notebook_URLs, Primer_Notebook_URL, and News_Notebook_URL in Gemini_Updated_Data (or NotebookLM_URL per row).',
     'Start NotebookLM source docs with "# TITLE: [<Lesson_Code>] Weak Spots — <Topic>".',
     'For [B-Finisher] / [Px-Block.N], focus Study_Material on all historical MISSED_BANK: items.',
   ],

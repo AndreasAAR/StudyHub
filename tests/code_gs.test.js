@@ -47,6 +47,9 @@ function loadCodeGs(sheetsMap, scriptProps = { STUDYHUB_TOKEN: 'secret-test-toke
           getProperty(key) {
             return Object.prototype.hasOwnProperty.call(scriptProps, key) ? scriptProps[key] : null;
           },
+          setProperty(key, val) {
+            scriptProps[key] = String(val);
+          },
         };
       },
     },
@@ -78,8 +81,8 @@ function loadCodeGs(sheetsMap, scriptProps = { STUDYHUB_TOKEN: 'secret-test-toke
       },
     },
     Utilities: {
-      formatDate() {
-        return '2026-12-17';
+      formatDate(_d, _tz, fmt) {
+        return fmt && fmt.indexOf('W') !== -1 ? '2026-W51' : '2026-12-17';
       },
     },
     Session: {
@@ -211,11 +214,18 @@ test('doGet returns Standard_Study data, Day B failed-only questions, and Study/
   assert.equal(res.quizQuestions.length, 1);
   assert.equal(res.quizQuestions[0].id, 'q2');
 
-  // Habits should only expose Study & Duolingo
+  // Habits should only expose Study & Duolingo (with level & freeze metadata)
   assert.deepEqual(res.habits, {
     studyStreak: 4,
+    studyDoneToday: false,
+    freezes: 2,
+    maxFreezes: 3,
+    level: 1,
+    levelTitle: 'Explorer',
+    nextLevelAt: 7,
     duolingoStreak: 12,
     duolingoDoneToday: false,
+    khanDoneThisWeek: false,
   });
 });
 
@@ -503,4 +513,89 @@ test('[B-Finisher] Exam Gate merges both Open and Resolved MISSED_BANK: question
   const res = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
   assert.equal(res.currentLesson.isExamGate, true);
   assert.equal(res.quizQuestions.length, 2);
+});
+
+test('streak freeze preserves streak on 1 missed day and toggle_duolingo updates Duolingo', () => {
+  const sheets = defaultSheets();
+  // Last study date was 2026-12-15, today mock is 2026-12-17 (gap = 2 days -> 1 missed day)
+  sheets['Streak_Goals:']._rows[1][2] = '2026-12-15';
+  const props = { STUDYHUB_TOKEN: 'secret-test-token', STUDY_FREEZES: '2' };
+  const ctx = loadCodeGs(sheets, props);
+
+  const passRes = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          lessonCode: '[B-Ch.2]',
+          rowIndex: 3,
+          scorePct: 100,
+          answers: [{ question_id: 'q2', score: 1 }],
+        }),
+      },
+    }).getContent()
+  );
+  assert.equal(passRes.habits.studyStreak, 5);
+  assert.equal(passRes.habits.freezes, 1);
+
+  const duoRes = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          action: 'toggle_duolingo',
+          duolingoDone: true,
+        }),
+      },
+    }).getContent()
+  );
+  assert.equal(duoRes.habits.duolingoDoneToday, true);
+
+  const khanRes = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          action: 'toggle_khan',
+          khanDone: true,
+        }),
+      },
+    }).getContent()
+  );
+  assert.equal(khanRes.habits.khanDoneThisWeek, true);
+});
+
+test('resolveNotebookUrl_ matches pillar prefix in plain-text Pillar_Notebook_URLs', () => {
+  const sheets = defaultSheets();
+  sheets.Gemini_Updated_Data._rows.push([
+    'Pillar_Notebook_URLs',
+    'Book: https://notebooklm.google.com/notebook/book123 | P1: https://notebooklm.google.com/notebook/p1sec',
+    '[Owner: Standard_Study]',
+  ]);
+  sheets.Sprint_Lessons_Log._rows[2][0] = '[P1-D.1]';
+
+  const ctx = loadCodeGs(sheets);
+  const res = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(res.notebookUrl, 'https://notebooklm.google.com/notebook/p1sec');
+});
+
+test('doGet separates pendingLessons from projectLessons ([BP-D.*])', () => {
+  const sheets = defaultSheets();
+  sheets.Sprint_Lessons_Log._rows.push([
+    '[BP-D.1]',
+    'Build Auth Prototype',
+    'Pending',
+    'FALSE',
+    '[]',
+    '',
+    '',
+    '',
+  ]);
+
+  const ctx = loadCodeGs(sheets);
+  const res = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(res.pendingLessons.length, 1);
+  assert.equal(res.pendingLessons[0].code, '[B-Ch.2]');
+  assert.equal(res.projectLessons.length, 1);
+  assert.equal(res.projectLessons[0].code, '[BP-D.1]');
 });

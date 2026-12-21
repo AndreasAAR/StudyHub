@@ -281,8 +281,8 @@
 
     .tab-bar {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 14px;
@@ -291,8 +291,8 @@
     .tab-btn {
       border: none;
       border-radius: 10px;
-      padding: 10px 12px;
-      font-size: 14px;
+      padding: 9px 6px;
+      font-size: 12.5px;
       font-weight: 600;
       background: transparent;
       color: var(--muted);
@@ -540,6 +540,19 @@
       <div class="progress-track" aria-label="Arc Completion">
         <div class="progress-fill" id="arcProgressBar" style="width: 0%"></div>
       </div>
+
+      <div class="meta-row" style="justify-content:space-between;padding-top:2px;">
+        <span class="pill accent" id="streakLevelPill">🧭 Lvl 1 · Explorer</span>
+        <span class="pill" id="streakFreezesPill">❄️ 2/3 Freezes</span>
+        <div style="display:flex;gap:6px;">
+          <button class="icon-btn" id="duolingoHabitBtn" type="button" style="font-size:12px;padding:4px 9px;">
+            🦉 Duolingo: —
+          </button>
+          <button class="icon-btn" id="khanHabitBtn" type="button" style="font-size:12px;padding:4px 9px;">
+            📐 Khan (0/1 wk)
+          </button>
+        </div>
+      </div>
     </header>
 
     <!-- Status Banner -->
@@ -548,10 +561,11 @@
       <button class="icon-btn hidden" id="bannerActionBtn" type="button"></button>
     </div>
 
-    <!-- Mode Switcher (Core Study vs Short Primers vs Tech News) -->
+    <!-- Mode Switcher -->
     <nav class="tab-bar" id="modeTabBar" aria-label="Study Mode">
-      <button class="tab-btn active" id="tabCoreBtn" type="button">Core Study</button>
-      <button class="tab-btn" id="tabPrimerBtn" type="button">Short Primers</button>
+      <button class="tab-btn active" id="tabCoreBtn" type="button">Book &amp; Theory</button>
+      <button class="tab-btn" id="tabProjectBtn" type="button">Projects</button>
+      <button class="tab-btn" id="tabPrimerBtn" type="button">Tooling Primers</button>
       <button class="tab-btn" id="tabNewsBtn" type="button">Tech News</button>
     </nav>
 
@@ -559,6 +573,7 @@
     <main class="main-stage">
       <!-- Core Study View -->
       <section class="card" id="chapterView">
+        <div class="theory-toc hidden" id="lessonPickerRow"></div>
         <div class="meta-row">
           <span class="pill accent" id="lessonCodePill">[B-Ch.1]</span>
           <span class="pill" id="dayModePill">Day A · Forward</span>
@@ -592,9 +607,9 @@
           ✓ Mark Build Milestone Complete
         </button>
 
-        <!-- Remediation Checkoffs (shown on Day B / Sticking Points) -->
+        <!-- End-of-Arc Exam Gate Cap-Off Checkoffs (shown only on [B-Finisher] / [Px-Block.N]) -->
         <div class="hidden" id="remediationBox" style="border-top:1px solid var(--border);padding-top:14px;display:flex;flex-direction:column;gap:8px;">
-          <span class="metric-label">Remediation Checkoffs (Missed Concepts)</span>
+          <span class="metric-label">End-of-Arc Cap-Off (Before Exam)</span>
           <label class="checkbox-row" for="remediationComicCheckbox">
             <input type="checkbox" id="remediationComicCheckbox" />
             <span class="checkbox-label">NotebookLM Comic</span>
@@ -605,7 +620,7 @@
           </label>
           <label class="checkbox-row" for="remediationVideoCheckbox">
             <input type="checkbox" id="remediationVideoCheckbox" />
-            <span class="checkbox-label">Video (NotebookLM / External)</span>
+            <span class="checkbox-label">NotebookLM Video</span>
           </label>
           <label class="checkbox-row" for="weakAudioCheckbox">
             <input type="checkbox" id="weakAudioCheckbox" />
@@ -625,6 +640,22 @@
           <span class="metric-label">Ongoing Courses (Easy Study)</span>
           <div id="managedCoursesList" style="display:flex;flex-direction:column;gap:8px;"></div>
         </div>
+      </section>
+
+      <!-- Projects View -->
+      <section class="card hidden" id="projectView">
+        <div class="meta-row">
+          <span class="pill accent" id="projectCodePill">[BP-D.1]</span>
+          <span class="pill">Project Sprint</span>
+        </div>
+        <h1 class="chapter-heading" id="projectHeading">No Pending Project Milestones</h1>
+        <p class="muted-text" id="projectEmptyMsg">Project Sprint milestones ([BP-D.N] / [TP-D.N]) appear here when queued in Sprint_Lessons_Log.</p>
+        <button class="btn btn-secondary hidden" id="openProjectTheoryBtn" type="button">
+          📖 Read Project Brief
+        </button>
+        <button class="btn btn-success hidden" id="projectCompleteBtn" type="button">
+          ✓ Mark Build Milestone Complete
+        </button>
       </section>
 
       <!-- Short Primers View -->
@@ -715,21 +746,6 @@
         <div class="feedback-box hidden" id="feedbackBox">
           <div class="feedback-title" id="feedbackTitle"></div>
           <div id="feedbackExplanation"></div>
-          <div class="hidden" id="questionRemediationChecks" style="margin-top:10px;display:flex;flex-direction:column;gap:6px;">
-            <span class="metric-label">Remediation Checkoff</span>
-            <label class="checkbox-row" for="qComicCheck" style="padding:9px 12px;">
-              <input type="checkbox" id="qComicCheck" />
-              <span class="checkbox-label" style="font-size:14px;">NotebookLM Comic</span>
-            </label>
-            <label class="checkbox-row" for="qSlidesCheck" style="padding:9px 12px;">
-              <input type="checkbox" id="qSlidesCheck" />
-              <span class="checkbox-label" style="font-size:14px;">NotebookLM Slides</span>
-            </label>
-            <label class="checkbox-row" for="qVideoCheck" style="padding:9px 12px;">
-              <input type="checkbox" id="qVideoCheck" />
-              <span class="checkbox-label" style="font-size:14px;">Video (NotebookLM / External)</span>
-            </label>
-          </div>
           <a class="btn btn-secondary hidden" id="questionResourceBtn" href="#" target="_blank" rel="noopener noreferrer" style="margin-top:10px;">
             Open External Resource ↗
           </a>
@@ -930,7 +946,7 @@
           ],
         },
         stickingPoints: { count: 1, items: [] },
-        habits: { studyStreak: 4, duolingoStreak: 12, duolingoDoneToday: false },
+        habits: { studyStreak: 4, studyDoneToday: false, freezes: 2, maxFreezes: 3, level: 1, levelTitle: 'Explorer', nextLevelAt: 7, duolingoStreak: 12, duolingoDoneToday: false, khanDoneThisWeek: false },
         currentLesson: {
           rowIndex: 2,
           code: '[B-Ch.3]',
@@ -1011,6 +1027,7 @@
         apiUrl: '',
         apiToken: '',
         activeMode: 'core',
+        selectedCoreIdx: 0,
         data: null,
         audioDone: false,
         quizIndex: 0,
@@ -1028,6 +1045,10 @@
         metricSticking: document.getElementById('metricSticking'),
         metricStreak: document.getElementById('metricStreak'),
         arcProgressBar: document.getElementById('arcProgressBar'),
+        streakLevelPill: document.getElementById('streakLevelPill'),
+        streakFreezesPill: document.getElementById('streakFreezesPill'),
+        duolingoHabitBtn: document.getElementById('duolingoHabitBtn'),
+        khanHabitBtn: document.getElementById('khanHabitBtn'),
         statusBanner: document.getElementById('statusBanner'),
         statusBannerText: document.getElementById('statusBannerText'),
         bannerActionBtn: document.getElementById('bannerActionBtn'),
@@ -1036,9 +1057,17 @@
         settingsBtn: document.getElementById('settingsBtn'),
         modeTabBar: document.getElementById('modeTabBar'),
         tabCoreBtn: document.getElementById('tabCoreBtn'),
+        tabProjectBtn: document.getElementById('tabProjectBtn'),
         tabPrimerBtn: document.getElementById('tabPrimerBtn'),
         tabNewsBtn: document.getElementById('tabNewsBtn'),
         chapterView: document.getElementById('chapterView'),
+        lessonPickerRow: document.getElementById('lessonPickerRow'),
+        projectView: document.getElementById('projectView'),
+        projectCodePill: document.getElementById('projectCodePill'),
+        projectHeading: document.getElementById('projectHeading'),
+        projectEmptyMsg: document.getElementById('projectEmptyMsg'),
+        openProjectTheoryBtn: document.getElementById('openProjectTheoryBtn'),
+        projectCompleteBtn: document.getElementById('projectCompleteBtn'),
         primerView: document.getElementById('primerView'),
         newsView: document.getElementById('newsView'),
         newsEmptyMsg: document.getElementById('newsEmptyMsg'),
@@ -1087,10 +1116,6 @@
         primerNotebookLmBtn: document.getElementById('primerNotebookLmBtn'),
         primerAudioDoneCheckbox: document.getElementById('primerAudioDoneCheckbox'),
         newsNotebookLmBtn: document.getElementById('newsNotebookLmBtn'),
-        questionRemediationChecks: document.getElementById('questionRemediationChecks'),
-        qComicCheck: document.getElementById('qComicCheck'),
-        qSlidesCheck: document.getElementById('qSlidesCheck'),
-        qVideoCheck: document.getElementById('qVideoCheck'),
         startQuizBtn: document.getElementById('startQuizBtn'),
         completeProjectBtn: document.getElementById('completeProjectBtn'),
         quizView: document.getElementById('quizView'),
@@ -1319,6 +1344,14 @@
         }
       }
 
+      function selectedCoreLesson() {
+        if (!state.data) return null;
+        const list = Array.isArray(state.data.pendingLessons) && state.data.pendingLessons.length > 0
+          ? state.data.pendingLessons
+          : (state.data.currentLesson ? [state.data.currentLesson] : []);
+        return list[state.selectedCoreIdx] || state.data.currentLesson || list[0] || null;
+      }
+
       function activeQuestions() {
         if (!state.data) return [];
         if (state.activeMode === 'missed_drill') {
@@ -1327,15 +1360,23 @@
         if (state.activeMode === 'primer') {
           return (state.data.shortPrimers && state.data.shortPrimers.quizQuestions) || [];
         }
+        const core = selectedCoreLesson();
+        if (core && Array.isArray(core.quizQuestions) && core.quizQuestions.length > 0) {
+          return core.quizQuestions;
+        }
         return state.data.quizQuestions || [];
       }
 
       function activeLessonMeta() {
         if (!state.data) return {};
+        if (state.activeMode === 'project') {
+          const projs = state.data.projectLessons || [];
+          return projs[0] || {};
+        }
         if (state.activeMode === 'primer') {
           return (state.data.shortPrimers && state.data.shortPrimers.lesson) || {};
         }
-        return state.data.currentLesson || {};
+        return selectedCoreLesson() || state.data.currentLesson || {};
       }
 
       function currentLessonCode() {
@@ -1368,6 +1409,7 @@
       function renderAll() {
         renderHeader();
         renderChapterCard();
+        renderProjectCard();
         renderPrimerCard();
         renderNewsView();
         updateQueueBadge();
@@ -1390,11 +1432,62 @@
         el.metricSticking.textContent = sticking + '/3';
         el.metricStreak.textContent = streak + 'd';
         el.arcProgressBar.style.width = pct + '%';
+
+        const h = d.habits || {};
+        const lvl = h.level || 1;
+        const lvlTitle = h.levelTitle || 'Explorer';
+        const nextAt = h.nextLevelAt || 7;
+        const lvlIcons = { 1: '🧭', 2: '🛠️', 3: '⚡', 4: '🏛️', 5: '👑' };
+        el.streakLevelPill.textContent = (lvlIcons[lvl] || '🧭') + ' Lvl ' + lvl + ' · ' + lvlTitle + ' (' + streak + '/' + nextAt + 'd)';
+        const freezes = h.freezes !== undefined ? h.freezes : 2;
+        const maxFreezes = h.maxFreezes || 3;
+        el.streakFreezesPill.textContent = '❄️ ' + freezes + '/' + maxFreezes + ' Freezes';
+        const duoStreak = h.duolingoStreak || 0;
+        const duoDone = Boolean(h.duolingoDoneToday);
+        el.duolingoHabitBtn.textContent = (duoDone ? '✓ ' : '') + '🦉 Duolingo ' + duoStreak + 'd';
+        el.duolingoHabitBtn.style.borderColor = duoDone ? 'rgba(34, 197, 94, 0.5)' : '';
+
+        const khanDone = Boolean(h.khanDoneThisWeek);
+        el.khanHabitBtn.textContent = (khanDone ? '✓ ' : '') + '📐 Khan (' + (khanDone ? '1/1' : '0/1') + ' wk)';
+        el.khanHabitBtn.style.borderColor = khanDone ? 'rgba(34, 197, 94, 0.5)' : '';
+
+        if (!h.studyDoneToday && new Date().getHours() >= 18 && el.statusBanner.classList.contains('hidden')) {
+          showBanner('Evening reminder: today’s Study session is still pending (' + streak + 'd streak).', 'warn');
+        }
       }
 
       function renderChapterCard() {
         const d = state.data;
-        const lesson = d.currentLesson;
+        const list = Array.isArray(d.pendingLessons) && d.pendingLessons.length > 0
+          ? d.pendingLessons
+          : (d.currentLesson ? [d.currentLesson] : []);
+        if (state.selectedCoreIdx >= list.length) state.selectedCoreIdx = 0;
+
+        el.lessonPickerRow.innerHTML = '';
+        if (list.length > 1) {
+          el.lessonPickerRow.classList.remove('hidden');
+          list.forEach(function (item, idx) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'toc-pill';
+            if (idx === state.selectedCoreIdx) {
+              btn.style.borderColor = 'var(--accent)';
+              btn.style.color = 'var(--accent)';
+            }
+            const lbl = String(item.code || ('Row ' + item.rowIndex));
+            btn.textContent = lbl.length > 20 ? (lbl.slice(0, 18) + '…') : lbl;
+            btn.addEventListener('click', function () {
+              state.selectedCoreIdx = idx;
+              restoreDraft();
+              renderChapterCard();
+            });
+            el.lessonPickerRow.appendChild(btn);
+          });
+        } else {
+          el.lessonPickerRow.classList.add('hidden');
+        }
+
+        const lesson = selectedCoreLesson();
         el.bookTitle.textContent = d.activeBookPipeline || d.activeArc || 'Study Pipeline';
 
         const isProject = lesson && /^\[(BP|TP)-D\.\d+\]/i.test(String(lesson.code || ''));
@@ -1431,7 +1524,8 @@
         el.notebookLmBtn.href = d.notebookUrl || 'https://notebooklm.google.com/';
         el.audioDoneCheckbox.checked = state.audioDone;
 
-        const qCount = Array.isArray(d.quizQuestions) ? d.quizQuestions.length : 0;
+        const qList = activeQuestions();
+        const qCount = Array.isArray(qList) ? qList.length : 0;
         el.startQuizBtn.disabled = qCount === 0;
         el.startQuizBtn.textContent = qCount > 0 ? ('Start Lesson Quiz (' + qCount + ')') : 'No Questions Loaded';
         el.startQuizBtn.classList.toggle('hidden', isProject && qCount === 0);
@@ -1443,9 +1537,26 @@
         renderManagedCourses(d.managedCourses);
       }
 
+      function renderProjectCard() {
+        const projs = Array.isArray(state.data.projectLessons) ? state.data.projectLessons : [];
+        const proj = projs[0] || null;
+        if (!proj) {
+          el.projectCodePill.textContent = 'No Active Sprint';
+          el.projectHeading.textContent = 'No Pending Project Milestones';
+          el.projectEmptyMsg.classList.remove('hidden');
+          el.openProjectTheoryBtn.classList.add('hidden');
+          el.projectCompleteBtn.classList.add('hidden');
+          return;
+        }
+        el.projectCodePill.textContent = proj.code || '[BP-D.1]';
+        el.projectHeading.textContent = proj.title || proj.code;
+        el.projectEmptyMsg.classList.add('hidden');
+        updateTheoryButton(el.openProjectTheoryBtn, proj.studyMaterial, 'Read Project Brief');
+        el.projectCompleteBtn.classList.remove('hidden');
+      }
+
       function renderRemediation(lesson) {
-        const d = state.data;
-        const show = Boolean((lesson && lesson.isDayB) || (d.stickingPoints && d.stickingPoints.count > 0) || (d.missedBank && d.missedBank.count > 0));
+        const show = Boolean(lesson && lesson.isExamGate);
         el.remediationBox.classList.toggle('hidden', !show);
         if (!show) return;
         const saved = readJsonStorage(STORAGE_KEYS.REMEDIATION, {});
@@ -1954,6 +2065,7 @@
       function setMode(mode) {
         state.activeMode = mode;
         el.tabCoreBtn.classList.toggle('active', mode === 'core');
+        el.tabProjectBtn.classList.toggle('active', mode === 'project');
         el.tabPrimerBtn.classList.toggle('active', mode === 'primer');
         el.tabNewsBtn.classList.toggle('active', mode === 'news');
         showView('home');
@@ -1963,6 +2075,7 @@
         const isHome = viewName === 'home' || viewName === 'chapter';
         el.modeTabBar.classList.toggle('hidden', !isHome);
         el.chapterView.classList.toggle('hidden', !(isHome && state.activeMode === 'core'));
+        el.projectView.classList.toggle('hidden', !(isHome && state.activeMode === 'project'));
         el.primerView.classList.toggle('hidden', !(isHome && state.activeMode === 'primer'));
         el.newsView.classList.toggle('hidden', !(isHome && state.activeMode === 'news'));
         el.readerView.classList.toggle('hidden', viewName !== 'reader');
@@ -2121,16 +2234,6 @@
         el.feedbackBox.className = 'feedback-box ' + (isCorrect ? 'correct' : 'wrong');
         el.feedbackTitle.textContent = isCorrect ? 'Correct! (1.0)' : 'Missed — logged to MISSED_BANK: (0.0)';
         el.feedbackExplanation.textContent = explanation;
-        if (!isCorrect) {
-          const saved = readJsonStorage(STORAGE_KEYS.REMEDIATION, {});
-          const qEntry = saved['q:' + (q.id || state.quizIndex)] || {};
-          el.qComicCheck.checked = Boolean(qEntry.comic);
-          el.qSlidesCheck.checked = Boolean(qEntry.slides);
-          el.qVideoCheck.checked = Boolean(qEntry.video);
-          el.questionRemediationChecks.classList.remove('hidden');
-        } else {
-          el.questionRemediationChecks.classList.add('hidden');
-        }
         if (!isCorrect && q.resource_url) {
           el.questionResourceBtn.href = q.resource_url;
           el.questionResourceBtn.classList.remove('hidden');
@@ -2276,24 +2379,17 @@
         saved[code] = Object.assign({}, saved[code], { primerAudio: el.primerAudioDoneCheckbox.checked });
         writeJsonStorage(STORAGE_KEYS.REMEDIATION, saved);
       });
-      function saveQuestionRemediation() {
-        const q = activeQuestions()[state.quizIndex] || {};
-        const key = 'q:' + (q.id || state.quizIndex);
-        const saved = readJsonStorage(STORAGE_KEYS.REMEDIATION, {});
-        saved[key] = {
-          comic: el.qComicCheck.checked,
-          slides: el.qSlidesCheck.checked,
-          video: el.qVideoCheck.checked,
-        };
-        writeJsonStorage(STORAGE_KEYS.REMEDIATION, saved);
-      }
-      el.qComicCheck.addEventListener('change', saveQuestionRemediation);
-      el.qSlidesCheck.addEventListener('change', saveQuestionRemediation);
-      el.qVideoCheck.addEventListener('change', saveQuestionRemediation);
       el.tabCoreBtn.addEventListener('click', function () { setMode('core'); });
+      el.tabProjectBtn.addEventListener('click', function () { setMode('project'); });
       el.tabPrimerBtn.addEventListener('click', function () { setMode('primer'); });
       el.tabNewsBtn.addEventListener('click', function () { setMode('news'); });
       el.openCoreTheoryBtn.addEventListener('click', openTheoryReader);
+      el.openProjectTheoryBtn.addEventListener('click', openTheoryReader);
+      el.projectCompleteBtn.addEventListener('click', function () {
+        state.activeMode = 'project';
+        state.answers = [{ question_id: currentLessonCode() || 'project', score: 1 }];
+        finishSession();
+      });
       el.openPrimerTheoryBtn.addEventListener('click', openTheoryReader);
       el.readerBackBtn.addEventListener('click', function () { showView('home'); });
       el.readerStartQuizBtn.addEventListener('click', startQuiz);
@@ -2331,6 +2427,36 @@
       el.retakeQuizBtn.addEventListener('click', startQuiz);
       el.finishSessionBtn.addEventListener('click', finishSession);
       el.refreshBtn.addEventListener('click', loadData);
+      el.duolingoHabitBtn.addEventListener('click', async function () {
+        const h = (state.data && state.data.habits) || {};
+        const nextDone = !Boolean(h.duolingoDoneToday);
+        h.duolingoDoneToday = nextDone;
+        renderHeader();
+        if (state.apiUrl && navigator.onLine) {
+          try {
+            const res = await postToAppsScript({ action: 'toggle_duolingo', duolingoDone: nextDone });
+            if (res && res.ok && res.habits) {
+              state.data.habits = res.habits;
+              renderHeader();
+            }
+          } catch (_) {}
+        }
+      });
+      el.khanHabitBtn.addEventListener('click', async function () {
+        const h = (state.data && state.data.habits) || {};
+        const nextDone = !Boolean(h.khanDoneThisWeek);
+        h.khanDoneThisWeek = nextDone;
+        renderHeader();
+        if (state.apiUrl && navigator.onLine) {
+          try {
+            const res = await postToAppsScript({ action: 'toggle_khan', khanDone: nextDone });
+            if (res && res.ok && res.habits) {
+              state.data.habits = res.habits;
+              renderHeader();
+            }
+          } catch (_) {}
+        }
+      });
       el.syncQueueBtn.addEventListener('click', flushQueue);
       el.settingsBtn.addEventListener('click', openSettings);
       el.closeSettingsBtn.addEventListener('click', closeSettings);
