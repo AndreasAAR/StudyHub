@@ -1598,6 +1598,12 @@
         const pattern = Array.isArray(w.weekPattern) && w.weekPattern.length === 3
           ? w.weekPattern
           : (w.isOddWeek === false ? ['B', 'A', 'B'] : ['A', 'B', 'A']);
+        const activeIdx = (typeof state.workoutSlotIdx === 'number' &&
+          state.workoutSlotIdx >= doneList.length &&
+          state.workoutSlotIdx < pattern.length &&
+          pattern[state.workoutSlotIdx] === state.workoutDay)
+          ? state.workoutSlotIdx
+          : pattern.findIndex(function (d, i) { return i >= doneList.length && d === state.workoutDay; });
         el.workoutWeekStrip.innerHTML = '';
         pattern.forEach(function (slotDay, idx) {
           const isDone = idx < doneList.length;
@@ -1606,12 +1612,13 @@
           pill.type = 'button';
           pill.className = 'set-pill' + (isDone ? ' done' : '');
           pill.style.textAlign = 'center';
-          if (targetDay === state.workoutDay && !isDone) {
+          if (idx === activeIdx && !isDone) {
             pill.style.borderColor = 'var(--accent)';
             pill.style.color = 'var(--accent)';
           }
           pill.textContent = (isDone ? '✓ ' : '') + (idx + 1) + ': ' + targetDay;
           pill.addEventListener('click', function () {
+            state.workoutSlotIdx = idx;
             state.workoutDay = targetDay;
             const src = targetDay === 'B' ? (w.exercisesB || []) : (w.exercisesA || []);
             state.workoutExercises = src.map(function (ex) {
