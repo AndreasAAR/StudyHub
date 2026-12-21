@@ -1595,6 +1595,30 @@
 
         // Render clickable 3-slot Weekly Checkoff Strip (Odd week: ABA, Even week: BAB) — unlocked
         const doneList = Array.isArray(w.weekSessions) ? w.weekSessions : [];
+        const doneDates = Array.isArray(w.weekSessionDates) ? w.weekSessionDates : [];
+        const fmtShortDate = function (iso) {
+          if (!iso) return '';
+          const parts = String(iso).split('-');
+          if (parts.length !== 3) return '';
+          const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+          if (!isFinite(d.getTime())) return '';
+          const today = new Date();
+          const todayMid = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+          const diffDays = Math.round((todayMid - d) / 86400000);
+          if (diffDays === 0) return 'Today';
+          if (diffDays === 1) return 'Yest';
+          const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()];
+          return wd + ' ' + parts[2] + '/' + parts[1];
+        };
+        if (w.lastDate) {
+          const lp = String(w.lastDate).split('-');
+          const ld = lp.length === 3 ? new Date(Number(lp[0]), Number(lp[1]) - 1, Number(lp[2])) : null;
+          const today = new Date();
+          const todayMid = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+          const diff = (ld && isFinite(ld.getTime())) ? Math.round((todayMid - ld) / 86400000) : null;
+          const restCue = diff === 0 ? ' · Last: Today (rest tomorrow)' : (diff === 1 ? ' · Last: Yesterday (1d rest)' : (diff !== null ? ' · Last: ' + diff + 'd ago' : ''));
+          el.workoutTitle.textContent = 'Workout ' + state.workoutDay + ' · ABA/BAB' + restCue;
+        }
         const pattern = Array.isArray(w.weekPattern) && w.weekPattern.length === 3
           ? w.weekPattern
           : (w.isOddWeek === false ? ['B', 'A', 'B'] : ['A', 'B', 'A']);
@@ -1616,7 +1640,8 @@
             pill.style.borderColor = 'var(--accent)';
             pill.style.color = 'var(--accent)';
           }
-          pill.textContent = (isDone ? '✓ ' : '') + (idx + 1) + ': ' + targetDay;
+          const doneTag = isDone && doneDates[idx] ? (' · ' + fmtShortDate(doneDates[idx])) : '';
+          pill.textContent = (isDone ? '✓ ' : '') + (idx + 1) + ': ' + targetDay + doneTag;
           pill.addEventListener('click', function () {
             state.workoutSlotIdx = idx;
             state.workoutDay = targetDay;
@@ -1652,9 +1677,25 @@
           const top = document.createElement('div');
           top.className = 'meta-row';
           top.style.justifyContent = 'space-between';
+          const titleWrap = document.createElement('div');
+          titleWrap.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
           const name = document.createElement('strong');
           name.style.fontSize = '17px';
           name.textContent = ex.exercise;
+          const rangeMatch = String(ex.notes || '').match(/(\d+)\s*[-–]\s*(\d+)/);
+          const minRep = rangeMatch ? Number(rangeMatch[1]) : (idx < 4 ? 8 : 12);
+          const maxRep = rangeMatch ? Number(rangeMatch[2]) : (idx < 4 ? 16 : 20);
+          const rangePill = document.createElement('span');
+          rangePill.className = 'pill';
+          rangePill.style.fontSize = '11px';
+          rangePill.style.padding = '2px 7px';
+          if (Number(ex.reps) >= maxRep) {
+            rangePill.style.borderColor = 'var(--success)';
+            rangePill.style.color = 'var(--success)';
+          }
+          rangePill.textContent = '🎯 ' + minRep + '–' + maxRep;
+          titleWrap.appendChild(name);
+          titleWrap.appendChild(rangePill);
           const doneBtn = document.createElement('button');
           doneBtn.type = 'button';
           doneBtn.className = 'icon-btn';
@@ -1665,24 +1706,46 @@
             saveWorkoutDraft();
             renderWorkoutView();
           });
-          top.appendChild(name);
+          top.appendChild(titleWrap);
           top.appendChild(doneBtn);
           card.appendChild(top);
 
           const stats = document.createElement('div');
           stats.className = 'muted-text';
-          stats.style.fontSize = '15px';
-          stats.style.color = 'var(--accent)';
-          stats.style.fontWeight = '600';
+          stats.style.cssText = 'font-size:15px;color:var(--accent);font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
           let deltaStr = '';
           if (ex.lastDeltaKg !== undefined && ex.lastDeltaKg !== 0) {
             deltaStr = ex.lastDeltaKg > 0
               ? (' · +' + ex.lastDeltaKg + ' kg ↑')
               : (' · ' + ex.lastDeltaKg + ' kg ↓');
           }
-          stats.textContent = ex.sets + ' sets × ' + ex.reps + ' reps @ ' + ex.weightKg + ' kg' + deltaStr;
+          const statsPrefix = document.createElement('span');
+          statsPrefix.textContent = ex.sets + ' sets × ' + ex.reps + ' reps @';
+          const weightInput = document.createElement('input');
+          weightInput.type = 'number';
+          weightInput.inputMode = 'decimal';
+          weightInput.step = '0.5';
+          weightInput.min = '0';
+          weightInput.value = ex.weightKg;
+          weightInput.setAttribute('aria-label', ex.exercise + ' weight kg');
+          weightInput.style.cssText = 'width:68px;padding:3px 6px;border-radius:6px;border:1px solid var(--border);background:var(--bg-soft, #131a26);color:var(--text);font-size:14px;font-weight:700;text-align:center;';
+          weightInput.addEventListener('change', function () {
+            const v = Number(weightInput.value);
+            if (!isNaN(v) && v >= 0) {
+              ex.weightKg = Math.round(v * 100) / 100;
+              saveWorkoutDraft();
+              renderWorkoutView();
+            }
+          });
+          const statsSuffix = document.createElement('span');
+          statsSuffix.textContent = 'kg' + deltaStr;
+          stats.appendChild(statsPrefix);
+          stats.appendChild(weightInput);
+          stats.appendChild(statsSuffix);
           card.appendChild(stats);
 
+          const hintsRow = document.createElement('div');
+          hintsRow.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
           const wKg = Number(ex.weightKg) || 0;
           if (wKg >= 10) {
             const roundW = function (pct) {
@@ -1690,12 +1753,27 @@
               return Math.max(1, Math.round((wKg * pct) / inc) * inc);
             };
             const warmupHint = document.createElement('div');
-            warmupHint.style.cssText = 'font-size:12px;color:var(--muted);background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:8px;padding:4px 8px;align-self:flex-start;';
+            warmupHint.style.cssText = 'font-size:12px;color:var(--muted);background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:8px;padding:4px 8px;';
             warmupHint.textContent = (idx < 4 && wKg >= 40)
               ? ('🔥 Warm-up: ' + roundW(0.5) + ' kg · ' + roundW(0.75) + ' kg (50% / 75%)')
               : ('🔥 Warm-up: ' + roundW(0.6) + ' kg (60%)');
-            card.appendChild(warmupHint);
+            hintsRow.appendChild(warmupHint);
           }
+          if (Number(ex.reps) > minRep) {
+            const levelBtn = document.createElement('button');
+            levelBtn.type = 'button';
+            levelBtn.className = 'icon-btn';
+            levelBtn.style.cssText = 'font-size:12px;padding:4px 8px;' + (Number(ex.reps) >= maxRep ? 'border-color:var(--success);color:var(--success);' : '');
+            levelBtn.textContent = '⬆ +1kg → ' + minRep + 'r';
+            levelBtn.addEventListener('click', function () {
+              ex.weightKg = Number(ex.weightKg || 0) + 1;
+              ex.reps = minRep;
+              saveWorkoutDraft();
+              renderWorkoutView();
+            });
+            hintsRow.appendChild(levelBtn);
+          }
+          if (hintsRow.childNodes.length > 0) card.appendChild(hintsRow);
 
           const setCount = Math.max(1, Number(ex.sets) || 3);
           if (!Array.isArray(ex.setChecks) || ex.setChecks.length !== setCount) {
@@ -1718,7 +1796,7 @@
           }
           card.appendChild(setsRow);
 
-          const step = Number(ex.stepKg) || 1;
+          const step = 1;
           const ctrls = document.createElement('div');
           ctrls.className = 'workout-controls';
           [

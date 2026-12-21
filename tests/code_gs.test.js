@@ -663,6 +663,8 @@ test('workout mode supports ABA/BAB rotation, finish_workout weight/rep update, 
   assert.equal(finRes2.ok, true);
   assert.equal(finRes2.workout.streak, 1);
   assert.deepEqual(finRes2.workout.weekSessions, ['A', 'B']);
+  assert.equal(finRes2.workout.weekSessionDates.length, 2);
+  assert.ok(finRes2.workout.lastDate);
 
   const sickRes = JSON.parse(
     ctx.doPost({

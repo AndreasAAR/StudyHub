@@ -1151,8 +1151,10 @@ function readWorkoutState_(ss) {
   }
 
   let lastDay = '';
+  let lastDate = '';
   let sessionsThisWeek = 0;
   const weekSessions = [];
+  const weekSessionDates = [];
   const logSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_LOG);
   if (logSheet) {
     const rows = logSheet.getDataRange().getValues();
@@ -1162,9 +1164,16 @@ function readWorkoutState_(ss) {
       if (dStr === 'A' || dStr === 'B') lastDay = dStr;
       if (ts) {
         const dt = isDate_(ts) ? ts : new Date(String(ts));
-        if (isFinite(dt.getTime()) && currentWeekKey_(dt) === thisWeek) {
-          sessionsThisWeek++;
-          if (dStr === 'A' || dStr === 'B') weekSessions.push(dStr);
+        if (isFinite(dt.getTime())) {
+          const dtIso = Utilities.formatDate(dt, tz, 'yyyy-MM-dd');
+          if (!lastDate || dtIso > lastDate) lastDate = dtIso;
+          if (currentWeekKey_(dt) === thisWeek) {
+            sessionsThisWeek++;
+            if (dStr === 'A' || dStr === 'B') {
+              weekSessions.push(dStr);
+              weekSessionDates.push(dtIso);
+            }
+          }
         }
       }
     }
@@ -1207,8 +1216,10 @@ function readWorkoutState_(ss) {
     weekPattern: weekPattern,
     isOddWeek: isOddWeek,
     lastDay: lastDay,
+    lastDate: lastDate,
     sessionsThisWeek: sessionsThisWeek,
     weekSessions: weekSessions,
+    weekSessionDates: weekSessionDates,
     weeklyGoal: 3,
     streakFloor: 2,
     streak: streak,
