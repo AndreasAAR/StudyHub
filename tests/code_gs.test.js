@@ -680,3 +680,32 @@ test('workout mode supports ABA/BAB rotation, finish_workout weight/rep update, 
   assert.equal(sickRes.ok, true);
   assert.equal(sickRes.workout.isPaused, true);
 });
+
+test('doPost deduplicates repeated clientOpId across retries or double-taps', () => {
+  const sheets = defaultSheets();
+  sheets.Workout_Plan = createMockSheet([
+    ['Day', 'Order', 'Exercise', 'Sets', 'Reps', 'Weight_kg', 'Step_kg', 'Notes'],
+    ['A', 1, 'Squat', 3, 8, 80, 1, ''],
+  ]);
+  sheets.Workout_Log = createMockSheet([['Timestamp', 'Day', 'Exercises_JSON', 'Notes']]);
+  sheets.Workout_History = createMockSheet([['Timestamp', 'Week', 'Day', 'Exercise', 'Sets_Done', 'Reps', 'Weight_kg', 'Delta_kg']]);
+
+  const ctx = loadCodeGs(sheets, { STUDYHUB_TOKEN: 'secret-test-token' });
+  const opPayload = {
+    token: 'secret-test-token',
+    action: 'finish_workout',
+    clientOpId: 'op_test_12345',
+    day: 'A',
+    exercises: [{ rowIndex: 2, exercise: 'Squat', sets: 3, reps: 9, weightKg: 80, setChecks: [true, true, true] }],
+  };
+
+  const r1 = JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(opPayload) } }).getContent());
+  const r2 = JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(opPayload) } }).getContent());
+
+  assert.equal(r1.ok, true);
+  assert.equal(r1.deduplicated, undefined);
+  assert.equal(r2.ok, true);
+  assert.equal(r2.deduplicated, true);
+  assert.equal(sheets.Workout_Log._rows.length, 2);
+  assert.equal(sheets.Workout_History._rows.length, 2);
+});

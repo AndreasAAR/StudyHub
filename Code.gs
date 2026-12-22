@@ -112,88 +112,23 @@ function doPost(e) {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const now = new Date();
     const todayIso = Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    const opId = payload && payload.clientOpId ? String(payload.clientOpId).trim() : '';
 
-    const answers = Array.isArray(payload.answers) ? payload.answers : [];
-    const audioDone = Boolean(payload.audio_done);
-    const lessonCode = String(payload.lessonCode || '');
-    const rowIndex = Number(payload.rowIndex) || 0;
-    if (payload.action === 'toggle_duolingo') {
-      const habits = updateStreakGoals_(ss, {
-        duolingoDone: Boolean(payload.duolingoDone),
-        todayIso: todayIso,
+    if (opId && hasProcessedOpId_(opId)) {
+      return jsonResponse_({
+        ok: true,
+        deduplicated: true,
+        habits: readStreakGoals_(ss),
+        workout: readWorkoutState_(ss),
+        savedAt: now.toISOString(),
       });
-      return jsonResponse_({ ok: true, habits: habits, savedAt: now.toISOString() });
     }
 
-    if (payload.action === 'toggle_khan') {
-      const weekKey = currentWeekKey_(now);
-      PropertiesService.getScriptProperties().setProperty('KHAN_WEEK_DONE', payload.khanDone ? weekKey : '');
-      const habits = readStreakGoals_(ss);
-      return jsonResponse_({ ok: true, habits: habits, savedAt: now.toISOString() });
+    const result = dispatchPost_(ss, payload, now, todayIso);
+    if (result && result.ok && opId) {
+      recordProcessedOpId_(opId);
     }
-
-    if (payload.action === 'finish_workout') {
-      const workout = logWorkoutSession_(ss, payload, now, todayIso);
-      return jsonResponse_({ ok: true, workout: workout, savedAt: now.toISOString() });
-    }
-
-    if (payload.action === 'toggle_sick_pause') {
-      const props = PropertiesService.getScriptProperties();
-      if (payload.pause) {
-        const until = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
-        const untilIso = Utilities.formatDate(until, Session.getScriptTimeZone(), 'yyyy-MM-dd');
-        props.setProperty('WORKOUT_PAUSED_UNTIL', untilIso);
-      } else {
-        props.setProperty('WORKOUT_PAUSED_UNTIL', '');
-      }
-      const workout = readWorkoutState_(ss);
-      return jsonResponse_({ ok: true, workout: workout, savedAt: now.toISOString() });
-    }
-
-    const scorePct = Number(payload.scorePct) || 0;
-    const passed = scorePct >= PASS_THRESHOLD_PCT;
-
-    // 1. Update Sprint_Lessons_Log (or Short_Primers / MISSED_BANK drill)
-    const logResult = payload.mode === 'missed_drill'
-      ? resolveMissedBankItems_(ss, answers, now.toISOString())
-      : (payload.mode === 'primer'
-          ? writePrimerAttempt_(ss, {
-              rowIndex: rowIndex,
-              passed: passed,
-              scorePct: scorePct,
-              todayIso: todayIso,
-            })
-          : writeSprintAttempt_(ss, {
-              lessonCode: lessonCode,
-              rowIndex: rowIndex,
-              audioDone: audioDone,
-              answers: answers,
-              scorePct: scorePct,
-              passed: passed,
-              isDayB: Boolean(payload.isDayB),
-              todayIso: todayIso,
-              nowIso: now.toISOString(),
-            }));
-
-    // 2. Update Streak_Goals: (Study and optional Duolingo rows only)
-    const habits = updateStreakGoals_(ss, {
-      studyPassed: passed,
-      duolingoDone: payload.duolingoDone,
-      todayIso: todayIso,
-    });
-
-    const sprintAfter = readSprintLessons_(ss);
-
-    return jsonResponse_({
-      ok: true,
-      passed: passed,
-      scorePct: scorePct,
-      missedAdded: logResult.missedAdded,
-      missedBankCount: sprintAfter.missedBankCount,
-      stickingPointCount: sprintAfter.stickingPointCount,
-      habits: habits,
-      savedAt: now.toISOString(),
-    });
+    return jsonResponse_(result);
   } catch (err) {
     return jsonResponse_({
       ok: false,
@@ -202,6 +137,116 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function hasProcessedOpId_(opId) {
+  if (!opId) return false;
+  try {
+    const raw = PropertiesService.getScriptProperties().getProperty('RECENT_OP_IDS') || '[]';
+    const list = JSON.parse(raw);
+    return Array.isArray(list) && list.indexOf(opId) !== -1;
+  } catch (_) {
+    return false;
+  }
+}
+
+function recordProcessedOpId_(opId) {
+  if (!opId) return;
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const raw = props.getProperty('RECENT_OP_IDS') || '[]';
+    const list = JSON.parse(raw);
+    const arr = Array.isArray(list) ? list : [];
+    if (arr.indexOf(opId) === -1) {
+      arr.push(opId);
+      if (arr.length > 40) arr.splice(0, arr.length - 40);
+      props.setProperty('RECENT_OP_IDS', JSON.stringify(arr));
+    }
+  } catch (_) {}
+}
+
+function dispatchPost_(ss, payload, now, todayIso) {
+  const answers = Array.isArray(payload.answers) ? payload.answers : [];
+  const audioDone = Boolean(payload.audio_done);
+  const lessonCode = String(payload.lessonCode || '');
+  const rowIndex = Number(payload.rowIndex) || 0;
+  if (payload.action === 'toggle_duolingo') {
+    const habits = updateStreakGoals_(ss, {
+      duolingoDone: Boolean(payload.duolingoDone),
+      todayIso: todayIso,
+    });
+    return { ok: true, habits: habits, savedAt: now.toISOString() };
+  }
+
+  if (payload.action === 'toggle_khan') {
+    const weekKey = currentWeekKey_(now);
+    PropertiesService.getScriptProperties().setProperty('KHAN_WEEK_DONE', payload.khanDone ? weekKey : '');
+    const habits = readStreakGoals_(ss);
+    return { ok: true, habits: habits, savedAt: now.toISOString() };
+  }
+
+  if (payload.action === 'finish_workout') {
+    const workout = logWorkoutSession_(ss, payload, now, todayIso);
+    return { ok: true, workout: workout, savedAt: now.toISOString() };
+  }
+
+  if (payload.action === 'toggle_sick_pause') {
+    const props = PropertiesService.getScriptProperties();
+    if (payload.pause) {
+      const until = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+      const untilIso = Utilities.formatDate(until, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+      props.setProperty('WORKOUT_PAUSED_UNTIL', untilIso);
+    } else {
+      props.setProperty('WORKOUT_PAUSED_UNTIL', '');
+    }
+    const workout = readWorkoutState_(ss);
+    return { ok: true, workout: workout, savedAt: now.toISOString() };
+  }
+
+  const scorePct = Number(payload.scorePct) || 0;
+  const passed = scorePct >= PASS_THRESHOLD_PCT;
+
+  // 1. Update Sprint_Lessons_Log (or Short_Primers / MISSED_BANK drill)
+  const logResult = payload.mode === 'missed_drill'
+    ? resolveMissedBankItems_(ss, answers, now.toISOString())
+    : (payload.mode === 'primer'
+        ? writePrimerAttempt_(ss, {
+            rowIndex: rowIndex,
+            passed: passed,
+            scorePct: scorePct,
+            todayIso: todayIso,
+          })
+        : writeSprintAttempt_(ss, {
+            lessonCode: lessonCode,
+            rowIndex: rowIndex,
+            audioDone: audioDone,
+            answers: answers,
+            scorePct: scorePct,
+            passed: passed,
+            isDayB: Boolean(payload.isDayB),
+            todayIso: todayIso,
+            nowIso: now.toISOString(),
+          }));
+
+  // 2. Update Streak_Goals: (Study and optional Duolingo rows only)
+  const habits = updateStreakGoals_(ss, {
+    studyPassed: passed,
+    duolingoDone: payload.duolingoDone,
+    todayIso: todayIso,
+  });
+
+  const sprintAfter = readSprintLessons_(ss);
+
+  return {
+    ok: true,
+    passed: passed,
+    scorePct: scorePct,
+    missedAdded: logResult.missedAdded,
+    missedBankCount: sprintAfter.missedBankCount,
+    stickingPointCount: sprintAfter.stickingPointCount,
+    habits: habits,
+    savedAt: now.toISOString(),
+  };
 }
 
 /* -------------------------------------------------------------------------- */

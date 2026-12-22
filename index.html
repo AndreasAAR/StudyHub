@@ -1344,7 +1344,15 @@
         }
       }
 
+      function ensureClientOpId(payload) {
+        if (payload && !payload.clientOpId) {
+          payload.clientOpId = 'op_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+        }
+        return payload;
+      }
+
       async function postToAppsScript(payload) {
+        ensureClientOpId(payload);
         if (!state.apiUrl) return { ok: true, demo: true };
         const body = Object.assign({}, payload, { token: state.apiToken });
         const res = await fetch(state.apiUrl, {
@@ -2782,6 +2790,7 @@
       }
 
       function queuePayload(payload) {
+        ensureClientOpId(payload);
         const q = getQueue();
         q.push(payload);
         writeJsonStorage(STORAGE_KEYS.SYNC_QUEUE, q);
