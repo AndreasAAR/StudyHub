@@ -1168,6 +1168,13 @@ function readWorkoutState_(ss) {
   const streak = Number(props.getProperty('WORKOUT_STREAK')) || 0;
   const rawFreezes = props.getProperty('WORKOUT_FREEZES');
   const freezes = (rawFreezes === null || rawFreezes === '') ? 2 : Math.max(0, Math.min(3, Number(rawFreezes) || 0));
+  let formChecks = {};
+  try {
+    const parsedFc = JSON.parse(props.getProperty('WORKOUT_FORM_CHECKS') || '{}');
+    if (parsedFc && typeof parsedFc === 'object' && !Array.isArray(parsedFc)) {
+      formChecks = parsedFc;
+    }
+  } catch (_) {}
 
   const exercisesA = [];
   const exercisesB = [];
@@ -1272,6 +1279,7 @@ function readWorkoutState_(ss) {
     maxFreezes: 3,
     pausedUntil: pausedUntil,
     isPaused: isPaused,
+    formChecks: formChecks,
     exercisesA: exercisesA,
     exercisesB: exercisesB,
   };
@@ -1281,10 +1289,30 @@ function logWorkoutSession_(ss, payload, now, todayIso) {
   const props = PropertiesService.getScriptProperties();
   const day = String(payload.day || 'A').trim().toUpperCase() === 'B' ? 'B' : 'A';
   const exercises = Array.isArray(payload.exercises) ? payload.exercises : [];
+  const formCheck = payload.formCheck && typeof payload.formCheck === 'object' ? payload.formCheck : null;
+  const formFilmedEx = (formCheck && formCheck.filmed && formCheck.exercise)
+    ? String(formCheck.exercise).trim()
+    : '';
+  const baseNotes = String(payload.notes || '').trim();
+  const combinedNotes = formFilmedEx
+    ? (baseNotes ? (baseNotes + ' | Form filmed: ' + formFilmedEx) : ('Form filmed: ' + formFilmedEx))
+    : baseNotes;
 
   const logSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_LOG);
   if (logSheet) {
-    logSheet.appendRow([now.toISOString(), day, JSON.stringify(exercises), String(payload.notes || '')]);
+    logSheet.appendRow([now.toISOString(), day, JSON.stringify(exercises), combinedNotes]);
+  }
+
+  if (formFilmedEx) {
+    let formChecks = {};
+    try {
+      const parsedFc = JSON.parse(props.getProperty('WORKOUT_FORM_CHECKS') || '{}');
+      if (parsedFc && typeof parsedFc === 'object' && !Array.isArray(parsedFc)) {
+        formChecks = parsedFc;
+      }
+    } catch (_) {}
+    formChecks[formFilmedEx] = todayIso;
+    props.setProperty('WORKOUT_FORM_CHECKS', JSON.stringify(formChecks));
   }
 
   const prevWeightByEx = {};

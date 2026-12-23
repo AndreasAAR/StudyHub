@@ -511,6 +511,143 @@
       background: var(--success-bg);
       color: #bbf7d0;
     }
+    #workoutShell {
+      padding-bottom: 84px;
+    }
+    .form-check-card {
+      background: var(--surface);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .form-check-card.done {
+      border-color: var(--success);
+      background: linear-gradient(180deg, rgba(34, 197, 94, 0.08), var(--surface));
+    }
+    .rest-timer-dock {
+      position: fixed;
+      right: 16px;
+      bottom: calc(16px + var(--safe-bottom));
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .rest-timer-dock > * { pointer-events: auto; }
+    .rest-timer-panel {
+      background: rgba(17, 24, 39, 0.96);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+    }
+    .rest-timer-row {
+      display: flex;
+      gap: 6px;
+    }
+    .rest-chip {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 9px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      font-variant-numeric: tabular-nums;
+    }
+    .rest-chip.active {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.14);
+    }
+    .rest-chip:active { transform: scale(0.96); }
+    .rest-timer-pill {
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(17, 24, 39, 0.95);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1.5px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 8px 8px 12px;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .rest-timer-pill.running {
+      border-color: var(--accent);
+      box-shadow: 0 10px 28px rgba(56, 189, 248, 0.22);
+    }
+    .rest-timer-pill.warning {
+      border-color: var(--warn);
+      box-shadow: 0 10px 28px rgba(245, 158, 11, 0.25);
+    }
+    .rest-timer-pill.done {
+      border-color: var(--success);
+      background: rgba(15, 38, 26, 0.96);
+      box-shadow: 0 10px 28px rgba(34, 197, 94, 0.32);
+      animation: restPulse 1.1s ease-in-out infinite;
+    }
+    @keyframes restPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.03); }
+    }
+    .rest-main-btn {
+      background: transparent;
+      border: none;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 6px 4px 2px;
+      font-size: 16px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+    }
+    .rest-aux-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 999px;
+      width: 30px;
+      height: 30px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .rest-aux-btn:active { transform: scale(0.94); }
+    .rest-progress-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 3px;
+      background: rgba(148, 163, 184, 0.15);
+    }
+    .rest-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.2s linear, background-color 0.2s ease;
+    }
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -818,9 +955,16 @@
         <div class="header-top">
           <div class="arc-title" id="workoutTitle">Workout A · ABA/BAB</div>
           <div class="header-actions">
-            <button class="icon-btn" id="switchDayBtn" type="button">Switch A/B</button>
-            <button class="icon-btn" id="sickPauseBtn" type="button">🤒 I'm Sick (14d)</button>
+            <button class="icon-btn hidden" id="workoutSyncQueueBtn" type="button">Sync (0)</button>
+            <button class="icon-btn" id="workoutRefreshBtn" type="button" title="Refresh from Sheet">↻</button>
           </div>
+        </div>
+        <div class="meta-row" style="justify-content:space-between;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="icon-btn" id="switchDayBtn" type="button" style="font-size:12px;padding:5px 9px;">Switch A/B</button>
+            <button class="icon-btn" id="sickPauseBtn" type="button" style="font-size:12px;padding:5px 9px;">🤒 I'm Sick (14d)</button>
+          </div>
+          <span class="pill accent hidden" id="workoutDraftPill" style="font-size:11px;padding:3px 8px;">💾 Saved locally</span>
         </div>
         <div class="metrics" style="grid-template-columns:repeat(3,1fr);">
           <div class="metric">
@@ -843,10 +987,52 @@
 
       <div class="muted-text" style="font-size:12px;padding:0 2px;">💡 <strong>Double progression:</strong> Hit all sets cleanly → tap <em>Raise rep? (+1)</em>. At top of range (16 or 20) → raise kg &amp; reset to 8 or 12.</div>
 
+      <div class="form-check-card hidden" id="workoutFormCheckCard">
+        <div class="meta-row" style="justify-content:space-between;">
+          <span class="metric-label" style="color:var(--accent);">🎥 Form Check · Rotating 1/Session</span>
+          <div style="display:flex;gap:6px;">
+            <button class="icon-btn" id="formCheckSwapBtn" type="button" style="font-size:12px;padding:4px 8px;" title="Swap to another exercise in today's session">↻ Swap</button>
+            <button class="icon-btn" id="formCheckPromptBtn" type="button" style="font-size:12px;padding:4px 8px;" title="Copy Gemini form-review prompt">📋 Gemini Prompt</button>
+          </div>
+        </div>
+        <label class="checkbox-row" for="formCheckCheckbox" style="padding:10px 12px;">
+          <input type="checkbox" id="formCheckCheckbox" />
+          <span>
+            <span class="checkbox-label" id="formCheckLabel">Film form</span>
+            <span class="checkbox-sub" id="formCheckSub">Film working set 2–3 · bounce clip with Gemini</span>
+          </span>
+        </label>
+      </div>
+
       <div id="workoutExerciseList" style="display:flex;flex-direction:column;gap:12px;"></div>
 
       <button class="btn btn-success" id="finishWorkoutBtn" type="button">Finish Workout &amp; Sync</button>
     </section>
+  </div>
+
+  <!-- Floating Workout Rest Timer (fixed bottom-right, Workout domain only) -->
+  <div class="rest-timer-dock hidden" id="restTimerDock" aria-label="Rest Timer">
+    <div class="rest-timer-panel hidden" id="restTimerPanel">
+      <div class="rest-timer-row">
+        <button class="rest-chip" type="button" data-rest-sec="90">1:30</button>
+        <button class="rest-chip" type="button" data-rest-sec="120">2:00</button>
+        <button class="rest-chip active" type="button" data-rest-sec="180">3:00</button>
+      </div>
+      <div class="rest-timer-row">
+        <button class="rest-chip" type="button" id="restSub30Btn">-30s</button>
+        <button class="rest-chip" type="button" id="restAdd30Btn">+30s</button>
+        <button class="rest-chip" type="button" id="restSoundBtn" title="Toggle end chime">🔔</button>
+      </div>
+    </div>
+    <div class="rest-timer-pill" id="restTimerPill">
+      <button class="rest-main-btn" id="restMainBtn" type="button" title="Tap to start or pause rest timer">
+        <span id="restIcon">⏱</span>
+        <span id="restTimeDisplay">3:00</span>
+      </button>
+      <button class="rest-aux-btn" id="restResetBtn" type="button" title="Restart rest timer">↺</button>
+      <button class="rest-aux-btn" id="restExpandBtn" type="button" title="Rest timer presets">▴</button>
+      <div class="rest-progress-bar"><div class="rest-progress-fill" id="restProgressFill"></div></div>
+    </div>
   </div>
 
   <!-- Full-Screen Mermaid Zoom Modal -->
@@ -893,6 +1079,9 @@
         NEWS_READ: 'studyhub_news_read',
         REMEDIATION: 'studyhub_remediation',
         WORKOUT_DRAFT: 'studyhub_workout_draft',
+        FORM_CHECKS: 'studyhub_workout_form_checks',
+        REST_TIMER: 'studyhub_rest_timer',
+        UI_STATE: 'studyhub_ui_state',
         MEDIA_WATCHED: 'studyhub_media_watched',
       };
 
@@ -1040,6 +1229,7 @@
           maxFreezes: 3,
           pausedUntil: '',
           isPaused: false,
+          formChecks: {},
           exercisesA: [
             { rowIndex: 2, day: 'A', exercise: 'Squat', sets: 3, reps: 8, weightKg: 80, stepKg: 1 },
             { rowIndex: 3, day: 'A', exercise: 'Bench Press', sets: 3, reps: 8, weightKg: 65, stepKg: 1 },
@@ -1132,9 +1322,12 @@
         apiUrl: '',
         apiToken: '',
         activeMode: 'core',
+        activeView: 'home',
         selectedCoreIdx: 0,
         workoutDay: 'A',
+        workoutSlotIdx: null,
         workoutExercises: [],
+        workoutFormCheck: null,
         data: null,
         audioDone: false,
         quizIndex: 0,
@@ -1151,6 +1344,9 @@
         mainStage: document.querySelector('.main-stage'),
         workoutShell: document.getElementById('workoutShell'),
         workoutTitle: document.getElementById('workoutTitle'),
+        workoutSyncQueueBtn: document.getElementById('workoutSyncQueueBtn'),
+        workoutRefreshBtn: document.getElementById('workoutRefreshBtn'),
+        workoutDraftPill: document.getElementById('workoutDraftPill'),
         switchDayBtn: document.getElementById('switchDayBtn'),
         sickPauseBtn: document.getElementById('sickPauseBtn'),
         workoutWeekMetric: document.getElementById('workoutWeekMetric'),
@@ -1158,8 +1354,26 @@
         workoutFreezeMetric: document.getElementById('workoutFreezeMetric'),
         workoutWeekStrip: document.getElementById('workoutWeekStrip'),
         workoutPausedBanner: document.getElementById('workoutPausedBanner'),
+        workoutFormCheckCard: document.getElementById('workoutFormCheckCard'),
+        formCheckCheckbox: document.getElementById('formCheckCheckbox'),
+        formCheckLabel: document.getElementById('formCheckLabel'),
+        formCheckSub: document.getElementById('formCheckSub'),
+        formCheckSwapBtn: document.getElementById('formCheckSwapBtn'),
+        formCheckPromptBtn: document.getElementById('formCheckPromptBtn'),
         workoutExerciseList: document.getElementById('workoutExerciseList'),
         finishWorkoutBtn: document.getElementById('finishWorkoutBtn'),
+        restTimerDock: document.getElementById('restTimerDock'),
+        restTimerPanel: document.getElementById('restTimerPanel'),
+        restTimerPill: document.getElementById('restTimerPill'),
+        restMainBtn: document.getElementById('restMainBtn'),
+        restIcon: document.getElementById('restIcon'),
+        restTimeDisplay: document.getElementById('restTimeDisplay'),
+        restResetBtn: document.getElementById('restResetBtn'),
+        restExpandBtn: document.getElementById('restExpandBtn'),
+        restProgressFill: document.getElementById('restProgressFill'),
+        restSub30Btn: document.getElementById('restSub30Btn'),
+        restAdd30Btn: document.getElementById('restAdd30Btn'),
+        restSoundBtn: document.getElementById('restSoundBtn'),
         arcTitle: document.getElementById('arcTitle'),
         metricArcPct: document.getElementById('metricArcPct'),
         missedBankDrillBtn: document.getElementById('missedBankDrillBtn'),
@@ -1337,12 +1551,16 @@
 
       function updateQueueBadge() {
         const q = getQueue();
-        if (q.length > 0) {
-          el.syncQueueBtn.textContent = 'Sync (' + q.length + ')';
-          el.syncQueueBtn.classList.remove('hidden');
-        } else {
-          el.syncQueueBtn.classList.add('hidden');
-        }
+        const label = 'Sync (' + q.length + ')';
+        [el.syncQueueBtn, el.workoutSyncQueueBtn].forEach(function (btn) {
+          if (!btn) return;
+          if (q.length > 0) {
+            btn.textContent = label;
+            btn.classList.remove('hidden');
+          } else {
+            btn.classList.add('hidden');
+          }
+        });
       }
 
       function ensureClientOpId(payload) {
@@ -1365,33 +1583,118 @@
         return res.json();
       }
 
+      let isFlushingQueue = false;
       async function flushQueue() {
+        if (isFlushingQueue) return false;
         const queue = getQueue();
         if (!queue.length || !state.apiUrl || !navigator.onLine) return false;
+        isFlushingQueue = true;
 
-        const remaining = [];
-        let lastRes = null;
-        for (let i = 0; i < queue.length; i++) {
-          try {
-            lastRes = await postToAppsScript(queue[i]);
-          } catch (_) {
-            remaining.push(queue[i]);
+        try {
+          const remaining = [];
+          let syncedCount = 0;
+          let workoutUpdated = false;
+          for (let i = 0; i < queue.length; i++) {
+            try {
+              const res = await postToAppsScript(queue[i]);
+              if (!res || !res.ok) throw new Error((res && res.error) || 'Sync failed');
+              syncedCount++;
+              if (state.data) {
+                if (res.missedBankCount !== undefined && state.data.missedBank) {
+                  state.data.missedBank.count = res.missedBankCount;
+                }
+                if (res.stickingPointCount !== undefined && state.data.stickingPoints) {
+                  state.data.stickingPoints.count = res.stickingPointCount;
+                }
+                if (res.habits) state.data.habits = res.habits;
+                if (res.workout) {
+                  state.data.workout = res.workout;
+                  workoutUpdated = true;
+                }
+              }
+            } catch (_) {
+              remaining.push(queue[i]);
+            }
           }
-        }
-        writeJsonStorage(STORAGE_KEYS.SYNC_QUEUE, remaining);
-        updateQueueBadge();
+          writeJsonStorage(STORAGE_KEYS.SYNC_QUEUE, remaining);
+          updateQueueBadge();
 
-        if (remaining.length === 0) {
-          if (lastRes && lastRes.ok) {
-            if (lastRes.missedBankCount !== undefined) state.data.missedBank.count = lastRes.missedBankCount;
-            if (lastRes.stickingPointCount !== undefined) state.data.stickingPoints.count = lastRes.stickingPointCount;
-            if (lastRes.habits) state.data.habits = lastRes.habits;
+          if (syncedCount > 0 && state.data) {
+            writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
             renderHeader();
+            if (workoutUpdated) {
+              initWorkoutState();
+              renderWorkoutView();
+            }
           }
-          showBanner('Synced pending session(s) to Daily Routines Streaks.', 'success');
-          return true;
+
+          if (remaining.length === 0 && syncedCount > 0) {
+            showBanner('Synced ' + syncedCount + ' pending item(s) to Daily Routines Streaks.', 'success');
+            return true;
+          }
+          return false;
+        } finally {
+          isFlushingQueue = false;
         }
-        return false;
+      }
+
+      /* --------------------------- UI Context -------------------------- */
+
+      function saveUiState() {
+        writeJsonStorage(STORAGE_KEYS.UI_STATE, {
+          domain: state.domain,
+          activeMode: state.activeMode,
+          activeView: state.activeView,
+          selectedCoreIdx: state.selectedCoreIdx,
+          workoutSlotIdx: state.workoutSlotIdx,
+          updatedAt: Date.now(),
+        });
+      }
+
+      function restoreUiContext() {
+        const ui = readJsonStorage(STORAGE_KEYS.UI_STATE, null);
+        if (!ui || typeof ui !== 'object') return;
+        const validModes = ['core', 'project', 'primer', 'news', 'missed_drill'];
+        if (validModes.indexOf(ui.activeMode) !== -1) {
+          state.activeMode = ui.activeMode;
+        }
+        if (typeof ui.selectedCoreIdx === 'number' && ui.selectedCoreIdx >= 0) {
+          state.selectedCoreIdx = ui.selectedCoreIdx;
+        }
+        if (typeof ui.workoutSlotIdx === 'number') {
+          state.workoutSlotIdx = ui.workoutSlotIdx;
+        }
+
+        // Sync Study tab buttons without resetting view yet
+        el.tabCoreBtn.classList.toggle('active', state.activeMode === 'core');
+        el.tabProjectBtn.classList.toggle('active', state.activeMode === 'project');
+        el.tabPrimerBtn.classList.toggle('active', state.activeMode === 'primer');
+        el.tabNewsBtn.classList.toggle('active', state.activeMode === 'news');
+
+        // Re-hydrate exact Study sub-view if iOS reloaded mid-quiz or mid-reader
+        restoreDraft();
+        const qs = activeQuestions();
+        if ((ui.activeView === 'quiz' || ui.activeView === 'summary') && qs.length > 0 && state.answers.length > 0) {
+          if (state.quizIndex >= qs.length) {
+            showSummary();
+          } else {
+            showView('quiz', true);
+            renderQuestion();
+          }
+        } else if (ui.activeView === 'reader') {
+          const lesson = activeLessonMeta();
+          if (lesson && lesson.studyMaterial && !isDateLikeText(String(lesson.studyMaterial).trim())) {
+            openTheoryReader();
+          } else {
+            showView('home', true);
+          }
+        } else {
+          if (state.activeMode === 'missed_drill') state.activeMode = 'core';
+          showView('home', true);
+        }
+
+        const targetDomain = ui.domain === 'workout' ? 'workout' : 'study';
+        setDomain(targetDomain, true);
       }
 
       /* --------------------------- Data Load --------------------------- */
@@ -1405,7 +1708,8 @@
         return val;
       }
 
-      async function loadData() {
+      async function loadData(opts) {
+        const options = opts || {};
         const params = new URLSearchParams(window.location.search);
         const paramApi = params.get('api');
         const paramToken = params.get('token');
@@ -1429,21 +1733,39 @@
           state.data = JSON.parse(JSON.stringify(DEMO_DATA));
           restoreDraft();
           renderAll();
+          if (options.initialBoot) restoreUiContext();
           showBanner('Demo Mode: connect your Apps Script URL in Settings to sync with Daily Routines Streaks.', 'info', 'Connect', openSettings);
           return;
         }
 
-        if (!navigator.onLine) {
-          const cached = readJsonStorage(STORAGE_KEYS.SESSION_CACHE, null);
-          if (cached) {
-            state.data = cached;
-            restoreDraft();
-            renderAll();
-            showBanner('Offline: showing cached lesson. Answers will sync automatically when online.', 'warn');
-            return;
-          }
+        // 1. Cache-first instant boot (<50ms) so iOS reloads never lose context or block on gym signal
+        const cached = readJsonStorage(STORAGE_KEYS.SESSION_CACHE, null);
+        let paintedFromCache = false;
+        if (cached && !state.data) {
+          state.data = cached;
+          restoreDraft();
+          renderAll();
+          if (options.initialBoot) restoreUiContext();
+          paintedFromCache = true;
         }
 
+        if (!navigator.onLine) {
+          if (paintedFromCache || state.data) {
+            showBanner('Offline: loaded from local cache. Progress will sync automatically when online.', 'warn');
+            return;
+          }
+          state.data = JSON.parse(JSON.stringify(DEMO_DATA));
+          restoreDraft();
+          renderAll();
+          if (options.initialBoot) restoreUiContext();
+          showBanner('Offline with no cache yet — loaded Demo Mode.', 'warn');
+          return;
+        }
+
+        // 2. Push any queued offline ops first so background GET doesn't overwrite just-finished work
+        await flushQueue();
+
+        // 3. Background revalidate (Stale-While-Revalidate) without clobbering active drafts/quiz
         try {
           const sep = state.apiUrl.indexOf('?') === -1 ? '?' : '&';
           const getUrl = state.apiToken
@@ -1453,22 +1775,31 @@
           if (!res.ok) throw new Error('HTTP ' + res.status);
           const json = await res.json();
           if (!json.ok) throw new Error(json.error || 'Apps Script error');
+
           state.data = json;
           writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, json);
-          restoreDraft();
-          renderAll();
-          hideBanner();
-        } catch (err) {
-          const cached = readJsonStorage(STORAGE_KEYS.SESSION_CACHE, null);
-          if (cached) {
-            state.data = cached;
+
+          const inActiveQuiz = state.activeView === 'quiz' || state.activeView === 'summary';
+          if (!inActiveQuiz) {
             restoreDraft();
-            renderAll();
-            showBanner('Using cached data (' + err.message + ').', 'warn');
+          }
+          renderAll();
+          if (options.initialBoot && !paintedFromCache) {
+            restoreUiContext();
+          }
+          if (options.manualRefresh) {
+            showBanner('Synced fresh data from Daily Routines Streaks.', 'success');
+          } else {
+            hideBanner();
+          }
+        } catch (err) {
+          if (paintedFromCache || state.data) {
+            showBanner('Using local cache (' + err.message + ').', 'warn');
           } else {
             state.data = JSON.parse(JSON.stringify(DEMO_DATA));
             restoreDraft();
             renderAll();
+            if (options.initialBoot) restoreUiContext();
             showBanner('Could not reach Apps Script (' + err.message + '). Loaded Demo Mode.', 'warn', 'Settings', openSettings);
           }
         }
@@ -1510,26 +1841,34 @@
       }
 
       function currentLessonCode() {
+        if (state.activeMode === 'missed_drill') return 'missed_drill';
         return activeLessonMeta().code || '';
       }
 
       function restoreDraft() {
         const draft = readJsonStorage(STORAGE_KEYS.DRAFT_STATE, null);
         const code = currentLessonCode();
-        if (draft && draft.lessonCode === code) {
+        const draftMode = (draft && draft.mode) || 'core';
+        if (draft && draft.lessonCode === code && draftMode === state.activeMode) {
           state.audioDone = Boolean(draft.audioDone);
           state.answers = Array.isArray(draft.answers) ? draft.answers : [];
+          state.quizIndex = (typeof draft.quizIndex === 'number' && draft.quizIndex >= 0)
+            ? draft.quizIndex
+            : state.answers.length;
         } else {
-          state.audioDone = Boolean(state.data.currentLesson && state.data.currentLesson.audio_done);
+          state.audioDone = Boolean(state.data && state.data.currentLesson && state.data.currentLesson.audio_done);
           state.answers = [];
+          state.quizIndex = 0;
         }
       }
 
       function saveDraft() {
         writeJsonStorage(STORAGE_KEYS.DRAFT_STATE, {
           lessonCode: currentLessonCode(),
+          mode: state.activeMode,
           audioDone: state.audioDone,
           answers: state.answers,
+          quizIndex: state.quizIndex,
           updatedAt: new Date().toISOString(),
         });
       }
@@ -1547,7 +1886,7 @@
         updateQueueBadge();
       }
 
-      function setDomain(domain) {
+      function setDomain(domain, skipSave) {
         state.domain = domain;
         const isWorkout = domain === 'workout';
         el.domainStudyBtn.classList.toggle('active', !isWorkout);
@@ -1556,18 +1895,361 @@
         el.modeTabBar.classList.toggle('hidden', isWorkout);
         el.mainStage.classList.toggle('hidden', isWorkout);
         el.workoutShell.classList.toggle('hidden', !isWorkout);
+        el.restTimerDock.classList.toggle('hidden', !isWorkout);
+        if (!isWorkout) {
+          el.restTimerPanel.classList.add('hidden');
+          el.restExpandBtn.textContent = '▴';
+        } else {
+          renderRestTimer();
+        }
+        if (!skipSave) saveUiState();
+      }
+
+      /* ---------------------- Workout Form Check ----------------------- */
+
+      function getMergedFormChecks() {
+        const serverMap = (state.data && state.data.workout && state.data.workout.formChecks) || {};
+        const localMap = readJsonStorage(STORAGE_KEYS.FORM_CHECKS, {});
+        const merged = Object.assign({}, serverMap);
+        Object.keys(localMap).forEach(function (k) {
+          const v = String(localMap[k] || '');
+          if (v && (!merged[k] || v > String(merged[k]))) {
+            merged[k] = v;
+          }
+        });
+        return merged;
+      }
+
+      function sortedFormCheckNames(exercises) {
+        const list = Array.isArray(exercises) ? exercises : [];
+        const history = getMergedFormChecks();
+        return list
+          .map(function (ex, idx) {
+            const name = String(ex.exercise || '').trim();
+            return { name: name, idx: idx, lastDate: String(history[name] || '') };
+          })
+          .filter(function (item) { return Boolean(item.name); })
+          .sort(function (a, b) {
+            if (!a.lastDate && b.lastDate) return -1;
+            if (a.lastDate && !b.lastDate) return 1;
+            if (a.lastDate !== b.lastDate) return a.lastDate < b.lastDate ? -1 : 1;
+            return a.idx - b.idx;
+          })
+          .map(function (item) { return item.name; });
+      }
+
+      function ensureWorkoutFormCheck(forceReset) {
+        const ordered = sortedFormCheckNames(state.workoutExercises);
+        if (!ordered.length) {
+          state.workoutFormCheck = null;
+          return;
+        }
+        if (!forceReset && state.workoutFormCheck && ordered.indexOf(state.workoutFormCheck.exercise) !== -1) {
+          return;
+        }
+        state.workoutFormCheck = { exercise: ordered[0], filmed: false };
+      }
+
+      function renderFormCheckCard() {
+        ensureWorkoutFormCheck(false);
+        const fc = state.workoutFormCheck;
+        if (!fc || !fc.exercise) {
+          el.workoutFormCheckCard.classList.add('hidden');
+          return;
+        }
+        el.workoutFormCheckCard.classList.remove('hidden');
+        el.workoutFormCheckCard.classList.toggle('done', Boolean(fc.filmed));
+        el.formCheckCheckbox.checked = Boolean(fc.filmed);
+        el.formCheckLabel.textContent = (fc.filmed ? '✓ Filmed ' : 'Film ') + fc.exercise + ' (Set 2–3)';
+
+        const history = getMergedFormChecks();
+        const lastIso = String(history[fc.exercise] || '');
+        if (fc.filmed) {
+          el.formCheckSub.textContent = 'Logged for this session · Tap Gemini Prompt to bounce clip for cues';
+        } else if (!lastIso) {
+          el.formCheckSub.textContent = 'Never filmed yet · 45°/side angle on a fatigued working set';
+        } else {
+          const parts = lastIso.split('-');
+          let ago = lastIso;
+          if (parts.length === 3) {
+            const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+            const now = new Date();
+            const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const diff = Math.max(0, Math.round((todayMid - d) / 86400000));
+            ago = diff === 0 ? 'today' : (diff === 1 ? '1d ago' : (diff + 'd ago'));
+          }
+          el.formCheckSub.textContent = 'Last filmed ' + ago + ' (' + lastIso + ') · Bounce clip with Gemini';
+        }
+        el.formCheckSwapBtn.classList.toggle('hidden', state.workoutExercises.length < 2);
+      }
+
+      function swapFormCheckExercise() {
+        const ordered = sortedFormCheckNames(state.workoutExercises);
+        if (ordered.length < 2) return;
+        const curr = state.workoutFormCheck ? state.workoutFormCheck.exercise : '';
+        const idx = ordered.indexOf(curr);
+        const nextEx = ordered[(idx + 1) % ordered.length];
+        state.workoutFormCheck = { exercise: nextEx, filmed: false };
+        saveWorkoutDraft();
+        renderWorkoutView();
+      }
+
+      async function copyFormCheckPrompt() {
+        const fc = state.workoutFormCheck;
+        if (!fc || !fc.exercise) return;
+        const ex = state.workoutExercises.find(function (item) { return item.exercise === fc.exercise; }) || {};
+        const setInfo = (ex.sets && ex.reps)
+          ? (' (' + ex.sets + 'x' + ex.reps + (ex.weightKg ? (' @ ' + ex.weightKg + ' kg') : '') + ')')
+          : '';
+        const promptText =
+          'Review my form on ' + fc.exercise + setInfo + ' from this working set.\n' +
+          'Please give me:\n' +
+          '1. What looks solid\n' +
+          '2. Top 1-2 biomechanical fixes (bar/weight path, bracing, depth/ROM, joint alignment, tempo)\n' +
+          '3. One concrete cue to focus on next session';
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(promptText);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = promptText;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+          }
+          el.formCheckPromptBtn.textContent = '✓ Copied!';
+          setTimeout(function () { el.formCheckPromptBtn.textContent = '📋 Gemini Prompt'; }, 1800);
+        } catch (_) {
+          showBanner('Could not access clipboard — copy manually from Gemini.', 'warn');
+        }
+      }
+
+      /* ---------------------- Floating Rest Timer ---------------------- */
+
+      const restTimer = (function () {
+        const saved = readJsonStorage(STORAGE_KEYS.REST_TIMER, null);
+        const durationSec = (saved && Number(saved.durationSec) >= 30 && Number(saved.durationSec) <= 600)
+          ? Number(saved.durationSec)
+          : 180;
+        const base = {
+          durationSec: durationSec,
+          status: (saved && saved.status) || 'idle',
+          endAt: (saved && Number(saved.endAt)) || 0,
+          remainingMs: (saved && Number(saved.remainingMs) >= 0) ? Number(saved.remainingMs) : durationSec * 1000,
+          soundOn: saved && saved.soundOn !== undefined ? Boolean(saved.soundOn) : true,
+          intervalId: null,
+          audioCtx: null,
+        };
+        if (base.status === 'running' && base.endAt <= Date.now()) {
+          base.status = 'done';
+          base.remainingMs = 0;
+        }
+        return base;
+      })();
+
+      function saveRestTimerState() {
+        writeJsonStorage(STORAGE_KEYS.REST_TIMER, {
+          durationSec: restTimer.durationSec,
+          status: restTimer.status,
+          endAt: restTimer.endAt,
+          remainingMs: restTimer.remainingMs,
+          soundOn: restTimer.soundOn,
+        });
+      }
+
+      function unlockRestAudio() {
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          if (!restTimer.audioCtx) restTimer.audioCtx = new Ctx();
+          if (restTimer.audioCtx.state === 'suspended') restTimer.audioCtx.resume().catch(function () {});
+        } catch (_) {}
+      }
+
+      function playRestChime() {
+        if (!restTimer.soundOn) return;
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          if (!restTimer.audioCtx) restTimer.audioCtx = new Ctx();
+          const ctx = restTimer.audioCtx;
+          if (ctx.state === 'suspended') ctx.resume().catch(function () {});
+          const now = ctx.currentTime;
+          [880, 1174.66].forEach(function (freq, i) {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + i * 0.18);
+            gain.gain.setValueAtTime(0.001, now + i * 0.18);
+            gain.gain.exponentialRampToValueAtTime(0.12, now + i * 0.18 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.18 + 0.22);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + i * 0.18);
+            osc.stop(now + i * 0.18 + 0.24);
+          });
+        } catch (_) {}
+      }
+
+      function formatRestClock(ms) {
+        const totalSec = Math.max(0, Math.ceil(ms / 1000));
+        const m = Math.floor(totalSec / 60);
+        const s = totalSec % 60;
+        return m + ':' + (s < 10 ? '0' : '') + s;
+      }
+
+      function stopRestInterval() {
+        if (restTimer.intervalId) {
+          clearInterval(restTimer.intervalId);
+          restTimer.intervalId = null;
+        }
+      }
+
+      function startRestInterval() {
+        stopRestInterval();
+        restTimer.intervalId = setInterval(tickRestTimer, 250);
+      }
+
+      function renderRestTimer() {
+        const totalMs = Math.max(1000, restTimer.durationSec * 1000);
+        const remMs = restTimer.status === 'running'
+          ? Math.max(0, restTimer.endAt - Date.now())
+          : (restTimer.status === 'idle' ? totalMs : Math.max(0, restTimer.remainingMs));
+        el.restTimeDisplay.textContent = formatRestClock(remMs);
+        el.restIcon.textContent = restTimer.status === 'done'
+          ? '✓'
+          : (restTimer.status === 'paused' ? '⏸' : '⏱');
+
+        const isWarn = restTimer.status === 'running' && remMs > 0 && remMs <= 15000;
+        el.restTimerPill.classList.toggle('running', restTimer.status === 'running' && !isWarn);
+        el.restTimerPill.classList.toggle('warning', isWarn);
+        el.restTimerPill.classList.toggle('done', restTimer.status === 'done');
+
+        const pct = restTimer.status === 'idle'
+          ? 0
+          : (restTimer.status === 'done' ? 100 : Math.max(0, Math.min(100, (remMs / totalMs) * 100)));
+        el.restProgressFill.style.width = pct + '%';
+        el.restProgressFill.style.background = restTimer.status === 'done'
+          ? 'var(--success)'
+          : (isWarn ? 'var(--warn)' : 'var(--accent)');
+
+        el.restSoundBtn.textContent = restTimer.soundOn ? '🔔' : '🔕';
+        const presetBtns = el.restTimerPanel.querySelectorAll('[data-rest-sec]');
+        presetBtns.forEach(function (btn) {
+          btn.classList.toggle('active', Number(btn.dataset.restSec) === restTimer.durationSec);
+        });
+      }
+
+      function tickRestTimer() {
+        if (restTimer.status !== 'running') {
+          stopRestInterval();
+          return;
+        }
+        const rem = restTimer.endAt - Date.now();
+        if (rem <= 0) {
+          restTimer.status = 'done';
+          restTimer.remainingMs = 0;
+          restTimer.endAt = 0;
+          stopRestInterval();
+          saveRestTimerState();
+          renderRestTimer();
+          playRestChime();
+          if (navigator.vibrate) {
+            try { navigator.vibrate([180, 90, 180]); } catch (_) {}
+          }
+          return;
+        }
+        restTimer.remainingMs = rem;
+        renderRestTimer();
+      }
+
+      function startRestTimer(fromMs) {
+        unlockRestAudio();
+        const ms = (typeof fromMs === 'number' && fromMs > 0) ? fromMs : restTimer.durationSec * 1000;
+        restTimer.status = 'running';
+        restTimer.remainingMs = ms;
+        restTimer.endAt = Date.now() + ms;
+        saveRestTimerState();
+        startRestInterval();
+        renderRestTimer();
+      }
+
+      function toggleRestTimer() {
+        if (restTimer.status === 'running') {
+          restTimer.remainingMs = Math.max(0, restTimer.endAt - Date.now());
+          restTimer.status = 'paused';
+          restTimer.endAt = 0;
+          stopRestInterval();
+          saveRestTimerState();
+          renderRestTimer();
+        } else if (restTimer.status === 'paused' && restTimer.remainingMs > 0) {
+          startRestTimer(restTimer.remainingMs);
+        } else {
+          startRestTimer(restTimer.durationSec * 1000);
+        }
+      }
+
+      function resetRestTimer() {
+        if (restTimer.status === 'running') {
+          startRestTimer(restTimer.durationSec * 1000);
+          return;
+        }
+        stopRestInterval();
+        restTimer.status = 'idle';
+        restTimer.endAt = 0;
+        restTimer.remainingMs = restTimer.durationSec * 1000;
+        saveRestTimerState();
+        renderRestTimer();
+      }
+
+      function adjustRestTimer(deltaSec) {
+        if (restTimer.status === 'idle' || restTimer.status === 'done') {
+          restTimer.durationSec = Math.max(30, Math.min(600, restTimer.durationSec + deltaSec));
+          restTimer.status = 'idle';
+          restTimer.endAt = 0;
+          restTimer.remainingMs = restTimer.durationSec * 1000;
+        } else if (restTimer.status === 'running') {
+          const nextRem = Math.max(5000, (restTimer.endAt - Date.now()) + deltaSec * 1000);
+          restTimer.endAt = Date.now() + nextRem;
+          restTimer.remainingMs = nextRem;
+        } else if (restTimer.status === 'paused') {
+          restTimer.remainingMs = Math.max(5000, restTimer.remainingMs + deltaSec * 1000);
+        }
+        saveRestTimerState();
+        renderRestTimer();
+      }
+
+      function hasActiveWorkoutDraft(draft) {
+        if (!draft || !Array.isArray(draft.exercises) || draft.exercises.length === 0 || !draft.day) return false;
+        const hasChecked = draft.exercises.some(function (ex) {
+          return ex.done || (Array.isArray(ex.setChecks) && ex.setChecks.some(Boolean));
+        }) || Boolean(draft.formCheck && draft.formCheck.filmed);
+        if (hasChecked) return true;
+        const ageMs = Date.now() - (Number(draft.updatedAt) || 0);
+        return Boolean(draft.dirty) && ageMs >= 0 && ageMs < 18 * 3600 * 1000;
+      }
+
+      function updateWorkoutDraftPill() {
+        if (!el.workoutDraftPill) return;
+        const draft = readJsonStorage(STORAGE_KEYS.WORKOUT_DRAFT, null);
+        const active = hasActiveWorkoutDraft(draft);
+        el.workoutDraftPill.classList.toggle('hidden', !active);
       }
 
       function initWorkoutState() {
         const w = state.data && state.data.workout;
         if (!w) return;
         const draft = readJsonStorage(STORAGE_KEYS.WORKOUT_DRAFT, null);
-        const hasProgress = draft && Array.isArray(draft.exercises) && draft.exercises.some(function (ex) {
-          return ex.done || (Array.isArray(ex.setChecks) && ex.setChecks.some(Boolean));
-        });
-        if (hasProgress && draft.day) {
+        if (hasActiveWorkoutDraft(draft)) {
           state.workoutDay = draft.day;
+          if (typeof draft.slotIdx === 'number') state.workoutSlotIdx = draft.slotIdx;
           state.workoutExercises = draft.exercises;
+          state.workoutFormCheck = draft.formCheck || null;
+          ensureWorkoutFormCheck(false);
+          updateWorkoutDraftPill();
           return;
         }
         localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
@@ -1577,13 +2259,21 @@
           const count = Math.max(1, Number(ex.sets) || 3);
           return Object.assign({}, ex, { done: false, setChecks: new Array(count).fill(false) });
         });
+        state.workoutFormCheck = null;
+        ensureWorkoutFormCheck(true);
+        updateWorkoutDraftPill();
       }
 
       function saveWorkoutDraft() {
         writeJsonStorage(STORAGE_KEYS.WORKOUT_DRAFT, {
           day: state.workoutDay,
+          slotIdx: state.workoutSlotIdx,
           exercises: state.workoutExercises,
+          formCheck: state.workoutFormCheck,
+          dirty: true,
+          updatedAt: Date.now(),
         });
+        updateWorkoutDraftPill();
       }
 
       function renderWorkoutView() {
@@ -1661,6 +2351,8 @@
               const count = Math.max(1, Number(ex.sets) || 3);
               return Object.assign({}, ex, { done: false, setChecks: new Array(count).fill(false) });
             });
+            state.workoutFormCheck = null;
+            ensureWorkoutFormCheck(true);
             saveWorkoutDraft();
             renderWorkoutView();
           });
@@ -1675,6 +2367,9 @@
           el.sickPauseBtn.textContent = "🤒 I'm Sick (14d)";
           el.workoutPausedBanner.classList.add('hidden');
         }
+
+        renderFormCheckCard();
+        updateWorkoutDraftPill();
 
         el.workoutExerciseList.innerHTML = '';
         state.workoutExercises.forEach(function (ex, idx) {
@@ -1730,6 +2425,14 @@
           rangePill.textContent = '🎯 ' + minRep + '–' + maxRep;
           titleWrap.appendChild(name);
           titleWrap.appendChild(rangePill);
+          if (state.workoutFormCheck && state.workoutFormCheck.exercise === ex.exercise) {
+            const fcPill = document.createElement('span');
+            fcPill.className = 'pill ' + (state.workoutFormCheck.filmed ? 'success' : 'accent');
+            fcPill.style.fontSize = '11px';
+            fcPill.style.padding = '2px 7px';
+            fcPill.textContent = state.workoutFormCheck.filmed ? '✓ 🎥 Filmed' : '🎥 Film Form';
+            titleWrap.appendChild(fcPill);
+          }
           const doneBtn = document.createElement('button');
           doneBtn.type = 'button';
           doneBtn.className = 'icon-btn';
@@ -1951,6 +2654,7 @@
             btn.textContent = lbl.length > 20 ? (lbl.slice(0, 18) + '…') : lbl;
             btn.addEventListener('click', function () {
               state.selectedCoreIdx = idx;
+              saveUiState();
               restoreDraft();
               renderChapterCard();
             });
@@ -2424,8 +3128,11 @@
         const blocked = stats.remaining > 0;
 
         el.startQuizBtn.disabled = blocked || qCount === 0;
+        const coreResume = state.activeMode === 'core' && state.answers.length > 0 && state.answers.length < qCount;
         if (blocked && qCount > 0) {
           el.startQuizBtn.textContent = 'Watch Media Picks First (' + stats.watched + '/' + stats.total + ')';
+        } else if (coreResume) {
+          el.startQuizBtn.textContent = 'Resume Lesson Quiz (' + state.answers.length + '/' + qCount + ')';
         } else {
           el.startQuizBtn.textContent = qCount > 0 ? ('Start Lesson Quiz (' + qCount + ')') : 'No Questions Loaded';
         }
@@ -2452,8 +3159,11 @@
         const blocked = stats.remaining > 0;
 
         el.startPrimerQuizBtn.disabled = blocked || qList.length === 0;
+        const primerResume = state.activeMode === 'primer' && state.answers.length > 0 && state.answers.length < qList.length;
         if (blocked && qList.length > 0) {
           el.startPrimerQuizBtn.textContent = 'Watch Media Picks First (' + stats.watched + '/' + stats.total + ')';
+        } else if (primerResume) {
+          el.startPrimerQuizBtn.textContent = 'Resume Primer Quiz (' + state.answers.length + '/' + qList.length + ')';
         } else {
           el.startPrimerQuizBtn.textContent = qList.length > 0 ? ('Start Primer Quiz (' + qList.length + ')') : 'No Primer Questions';
         }
@@ -2662,17 +3372,21 @@
         });
       }
 
-      function setMode(mode) {
+      function setMode(mode, skipSave) {
         state.activeMode = mode;
         el.tabCoreBtn.classList.toggle('active', mode === 'core');
         el.tabProjectBtn.classList.toggle('active', mode === 'project');
         el.tabPrimerBtn.classList.toggle('active', mode === 'primer');
         el.tabNewsBtn.classList.toggle('active', mode === 'news');
-        showView('home');
+        restoreDraft();
+        updateCoreMediaGate();
+        updatePrimerMediaGate();
+        showView('home', skipSave);
       }
 
-      function showView(viewName) {
+      function showView(viewName, skipSave) {
         const isHome = viewName === 'home' || viewName === 'chapter';
+        state.activeView = isHome ? 'home' : viewName;
         el.modeTabBar.classList.toggle('hidden', !isHome);
         el.chapterView.classList.toggle('hidden', !(isHome && state.activeMode === 'core'));
         el.projectView.classList.toggle('hidden', !(isHome && state.activeMode === 'project'));
@@ -2681,11 +3395,22 @@
         el.readerView.classList.toggle('hidden', viewName !== 'reader');
         el.quizView.classList.toggle('hidden', viewName !== 'quiz');
         el.summaryView.classList.toggle('hidden', viewName !== 'summary');
+        if (isHome) {
+          updateCoreMediaGate();
+          updatePrimerMediaGate();
+        }
+        if (!skipSave) saveUiState();
       }
 
-      function startQuiz() {
-        state.quizIndex = 0;
-        state.answers = [];
+      function startQuiz(forceRestart) {
+        const qs = activeQuestions();
+        const canResume = !forceRestart && state.answers.length > 0 && state.answers.length < qs.length;
+        if (canResume) {
+          state.quizIndex = state.answers.length;
+        } else {
+          state.quizIndex = 0;
+          state.answers = [];
+        }
         saveDraft();
         showView('quiz');
         renderQuestion();
@@ -2891,6 +3616,8 @@
 
         if (!state.apiUrl) {
           localStorage.removeItem(STORAGE_KEYS.DRAFT_STATE);
+          state.answers = [];
+          state.quizIndex = 0;
           showBanner('Demo session complete! Connect Apps Script in Settings to sync to Daily Routines Streaks.', 'success');
           showView('chapter');
           return;
@@ -2910,9 +3637,12 @@
           const res = await postToAppsScript(payload);
           if (!res.ok) throw new Error(res.error || 'Sync failed');
           localStorage.removeItem(STORAGE_KEYS.DRAFT_STATE);
+          state.answers = [];
+          state.quizIndex = 0;
           if (res.missedBankCount !== undefined) state.data.missedBank.count = res.missedBankCount;
           if (res.stickingPointCount !== undefined) state.data.stickingPoints.count = res.stickingPointCount;
           if (res.habits) state.data.habits = res.habits;
+          writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
           renderAll();
           showBanner('Synced to Daily Routines Streaks!', 'success');
           showView('chapter');
@@ -2928,7 +3658,15 @@
         const q = getQueue();
         q.push(payload);
         writeJsonStorage(STORAGE_KEYS.SYNC_QUEUE, q);
-        localStorage.removeItem(STORAGE_KEYS.DRAFT_STATE);
+        if (payload && payload.action === 'finish_workout') {
+          localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
+          initWorkoutState();
+          renderWorkoutView();
+        } else if (payload && !payload.action) {
+          localStorage.removeItem(STORAGE_KEYS.DRAFT_STATE);
+          state.answers = [];
+          state.quizIndex = 0;
+        }
         updateQueueBadge();
       }
 
@@ -2966,7 +3704,8 @@
         const qs = (state.data && state.data.missedBank && state.data.missedBank.questions) || [];
         if (!qs.length) return;
         state.activeMode = 'missed_drill';
-        startQuiz();
+        restoreDraft();
+        startQuiz(false);
       });
       el.remediationComicCheckbox.addEventListener('change', saveRemediationState);
       el.remediationSlidesCheckbox.addEventListener('change', saveRemediationState);
@@ -2999,36 +3738,116 @@
           const count = Math.max(1, Number(ex.sets) || 3);
           return Object.assign({}, ex, { done: false, setChecks: new Array(count).fill(false) });
         });
+        state.workoutFormCheck = null;
+        ensureWorkoutFormCheck(true);
         saveWorkoutDraft();
         renderWorkoutView();
       });
+      el.formCheckCheckbox.addEventListener('change', function () {
+        ensureWorkoutFormCheck(false);
+        if (!state.workoutFormCheck) return;
+        state.workoutFormCheck.filmed = el.formCheckCheckbox.checked;
+        saveWorkoutDraft();
+        renderWorkoutView();
+      });
+      el.formCheckSwapBtn.addEventListener('click', swapFormCheckExercise);
+      el.formCheckPromptBtn.addEventListener('click', copyFormCheckPrompt);
+      el.restMainBtn.addEventListener('click', toggleRestTimer);
+      el.restResetBtn.addEventListener('click', resetRestTimer);
+      el.restExpandBtn.addEventListener('click', function () {
+        const hidden = el.restTimerPanel.classList.toggle('hidden');
+        el.restExpandBtn.textContent = hidden ? '▴' : '▾';
+      });
+      el.restSub30Btn.addEventListener('click', function () { adjustRestTimer(-30); });
+      el.restAdd30Btn.addEventListener('click', function () { adjustRestTimer(30); });
+      el.restSoundBtn.addEventListener('click', function () {
+        restTimer.soundOn = !restTimer.soundOn;
+        saveRestTimerState();
+        renderRestTimer();
+      });
+      el.restTimerPanel.querySelectorAll('[data-rest-sec]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          restTimer.durationSec = Number(btn.dataset.restSec) || 180;
+          el.restTimerPanel.classList.add('hidden');
+          el.restExpandBtn.textContent = '▴';
+          startRestTimer(restTimer.durationSec * 1000);
+        });
+      });
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) {
+          saveUiState();
+          if (state.activeView === 'quiz' || state.activeView === 'summary') saveDraft();
+          return;
+        }
+        if (restTimer.status === 'running') {
+          tickRestTimer();
+        }
+        if (navigator.onLine && getQueue().length > 0) {
+          flushQueue();
+        }
+      });
+      window.addEventListener('pagehide', function () {
+        saveUiState();
+        if (state.activeView === 'quiz' || state.activeView === 'summary') saveDraft();
+      });
+      if (restTimer.status === 'running') {
+        startRestInterval();
+      }
+      renderRestTimer();
       el.sickPauseBtn.addEventListener('click', async function () {
         const w = (state.data && state.data.workout) || {};
         const nextPause = !Boolean(w.isPaused);
         w.isPaused = nextPause;
         if (nextPause) {
           w.pausedUntil = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+        } else {
+          w.pausedUntil = '';
         }
+        if (state.data) writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
         renderWorkoutView();
-        if (state.apiUrl && navigator.onLine) {
+        if (state.apiUrl) {
+          const payload = { action: 'toggle_sick_pause', pause: nextPause };
+          if (!navigator.onLine) {
+            queuePayload(payload);
+            return;
+          }
           try {
-            const res = await postToAppsScript({ action: 'toggle_sick_pause', pause: nextPause });
+            const res = await postToAppsScript(payload);
             if (res && res.ok && res.workout) {
               state.data.workout = res.workout;
+              writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
               renderWorkoutView();
             }
-          } catch (_) {}
+          } catch (_) {
+            queuePayload(payload);
+          }
         }
       });
       el.finishWorkoutBtn.addEventListener('click', async function () {
+        const fc = state.workoutFormCheck
+          ? { exercise: state.workoutFormCheck.exercise, filmed: Boolean(state.workoutFormCheck.filmed) }
+          : null;
         const payload = {
           action: 'finish_workout',
           day: state.workoutDay,
           exercises: state.workoutExercises,
+          formCheck: fc,
         };
+        if (fc && fc.filmed && fc.exercise) {
+          const localFc = readJsonStorage(STORAGE_KEYS.FORM_CHECKS, {});
+          localFc[fc.exercise] = todayKey();
+          writeJsonStorage(STORAGE_KEYS.FORM_CHECKS, localFc);
+        }
         if (!state.apiUrl) {
           localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
+          initWorkoutState();
+          renderWorkoutView();
           showBanner('Demo Workout ' + state.workoutDay + ' complete!', 'success');
+          return;
+        }
+        if (!navigator.onLine) {
+          queuePayload(payload);
+          showBanner('Offline: workout queued locally — will auto-sync when back online.', 'warn');
           return;
         }
         el.finishWorkoutBtn.disabled = true;
@@ -3037,7 +3856,10 @@
           const res = await postToAppsScript(payload);
           if (!res.ok) throw new Error(res.error || 'Sync failed');
           localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
-          if (res.workout) state.data.workout = res.workout;
+          if (res.workout) {
+            state.data.workout = res.workout;
+            writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
+          }
           initWorkoutState();
           renderWorkoutView();
           showBanner('Workout ' + payload.day + ' saved to Sheet!', 'success');
@@ -3062,7 +3884,7 @@
       });
       el.openPrimerTheoryBtn.addEventListener('click', openTheoryReader);
       el.readerBackBtn.addEventListener('click', function () { showView('home'); });
-      el.readerStartQuizBtn.addEventListener('click', startQuiz);
+      el.readerStartQuizBtn.addEventListener('click', function () { startQuiz(false); });
       el.mmdZoomInBtn.addEventListener('click', function () {
         mmdZoom = Math.min(3.5, mmdZoom + 0.25);
         applyMermaidZoom();
@@ -3074,13 +3896,13 @@
       el.mmdCloseBtn.addEventListener('click', function () {
         el.mermaidModal.classList.add('hidden');
       });
-      el.startQuizBtn.addEventListener('click', startQuiz);
+      el.startQuizBtn.addEventListener('click', function () { startQuiz(false); });
       el.completeProjectBtn.addEventListener('click', function () {
         state.activeMode = 'core';
         state.answers = [{ question_id: currentLessonCode() || 'project', score: 1 }];
         finishSession();
       });
-      el.startPrimerQuizBtn.addEventListener('click', startQuiz);
+      el.startPrimerQuizBtn.addEventListener('click', function () { startQuiz(false); });
       el.checkAnswerBtn.addEventListener('click', gradeChoiceQuestion);
       el.revealRubricBtn.addEventListener('click', function () {
         el.revealRubricBtn.classList.add('hidden');
@@ -3091,40 +3913,61 @@
       el.missedItBtn.addEventListener('click', function () { gradeOpenEnded(0); });
       el.nextQuestionBtn.addEventListener('click', function () {
         state.quizIndex++;
+        saveDraft();
         renderQuestion();
       });
       el.backToChapterBtn.addEventListener('click', function () { showView('home'); });
-      el.retakeQuizBtn.addEventListener('click', startQuiz);
+      el.retakeQuizBtn.addEventListener('click', function () { startQuiz(true); });
       el.finishSessionBtn.addEventListener('click', finishSession);
-      el.refreshBtn.addEventListener('click', loadData);
+      el.refreshBtn.addEventListener('click', function () { loadData({ manualRefresh: true }); });
+      el.workoutRefreshBtn.addEventListener('click', function () { loadData({ manualRefresh: true }); });
+      el.workoutSyncQueueBtn.addEventListener('click', flushQueue);
       el.duolingoHabitBtn.addEventListener('click', async function () {
         const h = (state.data && state.data.habits) || {};
         const nextDone = !Boolean(h.duolingoDoneToday);
         h.duolingoDoneToday = nextDone;
+        if (state.data) writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
         renderHeader();
-        if (state.apiUrl && navigator.onLine) {
+        if (state.apiUrl) {
+          const payload = { action: 'toggle_duolingo', duolingoDone: nextDone };
+          if (!navigator.onLine) {
+            queuePayload(payload);
+            return;
+          }
           try {
-            const res = await postToAppsScript({ action: 'toggle_duolingo', duolingoDone: nextDone });
+            const res = await postToAppsScript(payload);
             if (res && res.ok && res.habits) {
               state.data.habits = res.habits;
+              writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
               renderHeader();
             }
-          } catch (_) {}
+          } catch (_) {
+            queuePayload(payload);
+          }
         }
       });
       el.khanHabitBtn.addEventListener('click', async function () {
         const h = (state.data && state.data.habits) || {};
         const nextDone = !Boolean(h.khanDoneThisWeek);
         h.khanDoneThisWeek = nextDone;
+        if (state.data) writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
         renderHeader();
-        if (state.apiUrl && navigator.onLine) {
+        if (state.apiUrl) {
+          const payload = { action: 'toggle_khan', khanDone: nextDone };
+          if (!navigator.onLine) {
+            queuePayload(payload);
+            return;
+          }
           try {
-            const res = await postToAppsScript({ action: 'toggle_khan', khanDone: nextDone });
+            const res = await postToAppsScript(payload);
             if (res && res.ok && res.habits) {
               state.data.habits = res.habits;
+              writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
               renderHeader();
             }
-          } catch (_) {}
+          } catch (_) {
+            queuePayload(payload);
+          }
         }
       });
       el.syncQueueBtn.addEventListener('click', flushQueue);
@@ -3139,6 +3982,8 @@
         if (ev.key === 'Escape') {
           el.mermaidModal.classList.add('hidden');
           el.settingsModal.classList.add('hidden');
+          el.restTimerPanel.classList.add('hidden');
+          el.restExpandBtn.textContent = '▴';
           return;
         }
         if (el.quizView.classList.contains('hidden')) return;
@@ -3157,7 +4002,7 @@
         navigator.serviceWorker.register('./sw.js').catch(function () {});
       }
 
-      loadData().then(flushQueue);
+      loadData({ initialBoot: true });
     })();
   </script>
 </body>

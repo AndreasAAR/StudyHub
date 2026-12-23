@@ -709,3 +709,54 @@ test('doPost deduplicates repeated clientOpId across retries or double-taps', ()
   assert.equal(sheets.Workout_Log._rows.length, 2);
   assert.equal(sheets.Workout_History._rows.length, 2);
 });
+
+test('finish_workout persists rotating formCheck exercise date and logs note without schema changes', () => {
+  const sheets = defaultSheets();
+  sheets.Workout_Plan = createMockSheet([
+    ['Day', 'Order', 'Exercise', 'Sets', 'Reps', 'Weight_kg', 'Step_kg', 'Notes'],
+    ['A', 1, 'Squat', 3, 8, 80, 1, ''],
+    ['A', 2, 'Incline Bench', 3, 10, 60, 1, ''],
+  ]);
+  sheets.Workout_Log = createMockSheet([['Timestamp', 'Day', 'Exercises_JSON', 'Notes']]);
+  sheets.Workout_History = createMockSheet([['Timestamp', 'Week', 'Day', 'Exercise', 'Sets_Done', 'Reps', 'Weight_kg', 'Delta_kg']]);
+
+  const props = { STUDYHUB_TOKEN: 'secret-test-token' };
+  const ctx = loadCodeGs(sheets, props);
+
+  const finRes = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          action: 'finish_workout',
+          day: 'A',
+          exercises: [{ rowIndex: 2, exercise: 'Squat', sets: 3, reps: 8, weightKg: 80, setChecks: [true, true, true] }],
+          formCheck: { exercise: 'Squat', filmed: true },
+        }),
+      },
+    }).getContent()
+  );
+
+  assert.equal(finRes.ok, true);
+  assert.equal(finRes.workout.formChecks.Squat, '2026-12-17');
+  assert.match(sheets.Workout_Log._rows[1][3], /Form filmed: Squat/);
+
+  // Non-filmed session should not overwrite or add a formCheck date
+  const finRes2 = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          action: 'finish_workout',
+          day: 'A',
+          exercises: [{ rowIndex: 3, exercise: 'Incline Bench', sets: 3, reps: 10, weightKg: 60, setChecks: [true, true, true] }],
+          formCheck: { exercise: 'Incline Bench', filmed: false },
+        }),
+      },
+    }).getContent()
+  );
+  assert.equal(finRes2.ok, true);
+  assert.equal(finRes2.workout.formChecks['Incline Bench'], undefined);
+  assert.equal(finRes2.workout.formChecks.Squat, '2026-12-17');
+  assert.equal(sheets.Workout_Log._rows[2][3], '');
+});
