@@ -14,6 +14,7 @@
   - Full-screen Theory Reader (`#readerView`) rendering `Study_Material` with Markdown formatting (headings, bold, lists, code blocks), read-time estimate, and zoomable Mermaid SVG diagrams.
   - Tech News view (`[N-D.N]` / `Tech_News_Digest` articles with `Open News Roundup NotebookLM` button, readable summaries, external source links, and local `Mark Read` state).
   - One-card-per-screen quiz supporting `single_select`, `multi_select` (exact-set grading + Fisher-Yates option shuffle keyed by `id`), and `open_ended` self-graded rubric reveal (`Got it (1.0)` / `Missed it (0.0)`), desktop keyboard shortcuts (`1`–`9`, `Enter`, `Esc`), `[BP-D.N]`/`[TP-D.N]` Project Sprint milestone completion, and `localStorage` offline queue (`studyhub_sync_queue`).
-- `sw.js` — Lightweight offline app-shell Service Worker (`network-first` with cache fallback for `./` and `./index.html`).
+- `sw.js` — Lightweight offline app-shell Service Worker (`network-first` with cache fallback for `./`, `./index.html`, and `./assets/workouts/*.jpg`).
+- `assets/workouts/` — 128×128 px dark-mode exercise icons (`rdl.jpg`, `seat-inc-ohp.jpg`, `squat.jpg`, `pulldown.jpg`, `side-hip-dip.jpg`, `bent-fly.jpg`, `bent-row.jpg`, `inc-bench.jpg`, `single-leg-rdl.jpg`, `upright-row.jpg`).
 - `tests/code_gs.test.js` — Node built-in `node:test` suite verifying `Code.gs` fail-closed token auth, allowlist tab isolation, `[Owner: Standard_Study]` filtering, Day B failed-only `STICKING_POINT` filtering, `MISSED_BANK:` appends, and `Streak_Goals:` updates.
 - `docs/roadmap.md` — Planned milestones and explicit security/scope boundaries.

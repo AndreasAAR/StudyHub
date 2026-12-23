@@ -1,5 +1,18 @@
-const CACHE_NAME = 'studyhub-shell-v1';
-const SHELL_ASSETS = ['./', './index.html'];
+const CACHE_NAME = 'studyhub-shell-v2';
+const SHELL_ASSETS = [
+  './',
+  './index.html',
+  './assets/workouts/rdl.jpg',
+  './assets/workouts/seat-inc-ohp.jpg',
+  './assets/workouts/squat.jpg',
+  './assets/workouts/pulldown.jpg',
+  './assets/workouts/side-hip-dip.jpg',
+  './assets/workouts/bent-fly.jpg',
+  './assets/workouts/bent-row.jpg',
+  './assets/workouts/inc-bench.jpg',
+  './assets/workouts/single-leg-rdl.jpg',
+  './assets/workouts/upright-row.jpg',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

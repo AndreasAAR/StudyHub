@@ -893,6 +893,7 @@
         NEWS_READ: 'studyhub_news_read',
         REMEDIATION: 'studyhub_remediation',
         WORKOUT_DRAFT: 'studyhub_workout_draft',
+        MEDIA_WATCHED: 'studyhub_media_watched',
       };
 
       const DEMO_DATA = {
@@ -1689,6 +1690,29 @@
           top.style.justifyContent = 'space-between';
           const titleWrap = document.createElement('div');
           titleWrap.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
+          const exKey = String(ex.exercise || '').toLowerCase();
+          const exIcon = (function () {
+            if (/single|singleg/.test(exKey)) return './assets/workouts/single-leg-rdl.jpg';
+            if (/rom|rdl/.test(exKey)) return './assets/workouts/rdl.jpg';
+            if (/ohp|overhead|shoulder/.test(exKey)) return './assets/workouts/seat-inc-ohp.jpg';
+            if (/squat/.test(exKey)) return './assets/workouts/squat.jpg';
+            if (/pulldown/.test(exKey)) return './assets/workouts/pulldown.jpg';
+            if (/hip\s*dip|plank/.test(exKey)) return './assets/workouts/side-hip-dip.jpg';
+            if (/fly/.test(exKey)) return './assets/workouts/bent-fly.jpg';
+            if (/upright/.test(exKey)) return './assets/workouts/upright-row.jpg';
+            if (/row/.test(exKey)) return './assets/workouts/bent-row.jpg';
+            if (/bench/.test(exKey)) return './assets/workouts/inc-bench.jpg';
+            return '';
+          })();
+          if (exIcon) {
+            const thumb = document.createElement('img');
+            thumb.src = exIcon;
+            thumb.alt = ex.exercise;
+            thumb.loading = 'lazy';
+            thumb.style.cssText = 'width:44px;height:44px;border-radius:10px;border:1px solid var(--border);object-fit:cover;flex-shrink:0;';
+            thumb.onerror = function () { thumb.style.display = 'none'; };
+            titleWrap.appendChild(thumb);
+          }
           const name = document.createElement('strong');
           name.style.fontSize = '17px';
           name.textContent = ex.exercise;
@@ -1982,7 +2006,8 @@
 
         updateTheoryButton(el.openCoreTheoryBtn, lesson && lesson.studyMaterial, 'Read Deep-Dive Theory');
         renderRemediation(lesson);
-        renderMediaList(el.coreMediaList, el.coreMediaSection, d.mediaRecommendations);
+        renderMediaList(el.coreMediaList, el.coreMediaSection, d.mediaRecommendations, updateCoreMediaGate);
+        updateCoreMediaGate();
         renderManagedCourses(d.managedCourses);
       }
 
@@ -2203,7 +2228,11 @@
         el.readerCodePill.textContent = lesson.code || (state.activeMode === 'primer' ? '[Primer]' : '[Lesson]');
         el.readerReadTimePill.textContent = '~' + mins + ' min read (' + words + ' words)';
         el.readerTitle.textContent = lesson.title || 'Study Guide';
-        el.readerStartQuizBtn.disabled = activeQuestions().length === 0;
+        if (state.activeMode === 'primer') {
+          updatePrimerMediaGate();
+        } else {
+          updateCoreMediaGate();
+        }
         el.readerBody.innerHTML = '';
 
         const mermaidRegex = /```mermaid\s*([\s\S]*?)```/g;
@@ -2354,7 +2383,87 @@
         el.primerAudioDoneCheckbox.checked = Boolean(primerSaved[pCode] && primerSaved[pCode].primerAudio);
 
         updateTheoryButton(el.openPrimerTheoryBtn, lesson && lesson.studyMaterial, 'Read Primer Theory');
-        renderMediaList(el.primerMediaList, el.primerMediaSection, sp.mediaRecommendations);
+        renderMediaList(el.primerMediaList, el.primerMediaSection, sp.mediaRecommendations, updatePrimerMediaGate);
+        updatePrimerMediaGate();
+      }
+
+      function mediaItemKey(item) {
+        return String((item && (item.url || item.title)) || '').trim();
+      }
+
+      function getMediaWatchStats(items) {
+        const list = Array.isArray(items) ? items : [];
+        const saved = readJsonStorage(STORAGE_KEYS.MEDIA_WATCHED, {});
+        let watched = 0;
+        for (let i = 0; i < list.length; i++) {
+          const k = mediaItemKey(list[i]);
+          if (k && saved[k]) watched++;
+        }
+        return { total: list.length, watched: watched, remaining: Math.max(0, list.length - watched) };
+      }
+
+      function setMediaWatched(item, isWatched) {
+        const k = mediaItemKey(item);
+        if (!k) return;
+        const saved = readJsonStorage(STORAGE_KEYS.MEDIA_WATCHED, {});
+        if (isWatched) {
+          saved[k] = true;
+        } else {
+          delete saved[k];
+        }
+        writeJsonStorage(STORAGE_KEYS.MEDIA_WATCHED, saved);
+      }
+
+      function updateCoreMediaGate() {
+        const d = state.data || {};
+        const lesson = selectedCoreLesson();
+        const isProject = lesson && /^\[(BP|TP)-D\.\d+\]/i.test(String(lesson.code || ''));
+        const qList = activeQuestions();
+        const qCount = Array.isArray(qList) ? qList.length : 0;
+        const stats = getMediaWatchStats(d.mediaRecommendations);
+        const blocked = stats.remaining > 0;
+
+        el.startQuizBtn.disabled = blocked || qCount === 0;
+        if (blocked && qCount > 0) {
+          el.startQuizBtn.textContent = 'Watch Media Picks First (' + stats.watched + '/' + stats.total + ')';
+        } else {
+          el.startQuizBtn.textContent = qCount > 0 ? ('Start Lesson Quiz (' + qCount + ')') : 'No Questions Loaded';
+        }
+        el.startQuizBtn.classList.toggle('hidden', isProject && qCount === 0);
+
+        el.completeProjectBtn.disabled = blocked;
+        el.completeProjectBtn.textContent = blocked
+          ? ('Watch Media Picks First (' + stats.watched + '/' + stats.total + ')')
+          : '✓ Mark Build Milestone Complete';
+        el.completeProjectBtn.classList.toggle('hidden', !(isProject && qCount === 0));
+
+        if (state.activeMode !== 'primer') {
+          el.readerStartQuizBtn.disabled = blocked || qCount === 0;
+          el.readerStartQuizBtn.textContent = (blocked && qCount > 0)
+            ? ('Watch Media Picks First (' + stats.watched + '/' + stats.total + ')')
+            : 'Start Quiz →';
+        }
+      }
+
+      function updatePrimerMediaGate() {
+        const sp = (state.data && state.data.shortPrimers) || {};
+        const qList = Array.isArray(sp.quizQuestions) ? sp.quizQuestions : [];
+        const stats = getMediaWatchStats(sp.mediaRecommendations);
+        const blocked = stats.remaining > 0;
+
+        el.startPrimerQuizBtn.disabled = blocked || qList.length === 0;
+        if (blocked && qList.length > 0) {
+          el.startPrimerQuizBtn.textContent = 'Watch Media Picks First (' + stats.watched + '/' + stats.total + ')';
+        } else {
+          el.startPrimerQuizBtn.textContent = qList.length > 0 ? ('Start Primer Quiz (' + qList.length + ')') : 'No Primer Questions';
+        }
+
+        if (state.activeMode === 'primer') {
+          el.readerStartQuizBtn.disabled = blocked || qList.length === 0;
+          el.readerStartQuizBtn.textContent = (blocked && qList.length > 0)
+            ? ('Watch Media Picks First (' + stats.watched + '/' + stats.total + ')')
+            : 'Start Quiz →';
+        }
       }
 
       function extractYoutubeId(url) {
@@ -2362,29 +2471,28 @@
         return m ? m[1] : '';
       }
 
-      function renderMediaList(listEl, sectionEl, items) {
+      function renderMediaList(listEl, sectionEl, items, onToggle) {
         listEl.innerHTML = '';
         if (!Array.isArray(items) || items.length === 0) {
           sectionEl.classList.add('hidden');
           return;
         }
         sectionEl.classList.remove('hidden');
+        const savedWatched = readJsonStorage(STORAGE_KEYS.MEDIA_WATCHED, {});
         items.forEach(function (item) {
           const ytId = extractYoutubeId(item.url);
+          const key = mediaItemKey(item);
+          const isWatched = Boolean(key && savedWatched[key]);
           const wrapper = document.createElement('div');
 
-          const row = document.createElement(ytId ? 'div' : 'a');
+          const row = document.createElement('div');
           row.className = 'media-item';
-          if (!ytId) {
-            row.href = item.url || '#';
-            row.target = '_blank';
-            row.rel = 'noopener noreferrer';
-          }
+          if (isWatched) row.style.opacity = '0.72';
 
           const left = document.createElement('div');
           const title = document.createElement('div');
           title.className = 'media-title';
-          title.textContent = item.title || 'Recommended Resource';
+          title.textContent = (isWatched ? '✓ ' : '') + (item.title || 'Recommended Resource');
           const sub = document.createElement('div');
           sub.className = 'media-sub';
           const kindLabel = item.kind === 'podcast' ? 'Podcast' : 'Video';
@@ -2393,12 +2501,34 @@
           left.appendChild(sub);
           row.appendChild(left);
 
-          if (ytId) {
-            const btnGroup = document.createElement('div');
-            btnGroup.style.display = 'flex';
-            btnGroup.style.gap = '6px';
-            btnGroup.style.flexShrink = '0';
+          const btnGroup = document.createElement('div');
+          btnGroup.style.display = 'flex';
+          btnGroup.style.gap = '6px';
+          btnGroup.style.alignItems = 'center';
+          btnGroup.style.flexShrink = '0';
 
+          const watchLabel = document.createElement('label');
+          watchLabel.className = 'icon-btn';
+          watchLabel.style.display = 'inline-flex';
+          watchLabel.style.alignItems = 'center';
+          watchLabel.style.gap = '5px';
+          watchLabel.style.cursor = 'pointer';
+          const watchCb = document.createElement('input');
+          watchCb.type = 'checkbox';
+          watchCb.checked = isWatched;
+          watchCb.addEventListener('change', function () {
+            setMediaWatched(item, watchCb.checked);
+            row.style.opacity = watchCb.checked ? '0.72' : '';
+            title.textContent = (watchCb.checked ? '✓ ' : '') + (item.title || 'Recommended Resource');
+            if (typeof onToggle === 'function') onToggle();
+          });
+          const watchSpan = document.createElement('span');
+          watchSpan.textContent = 'Watched';
+          watchLabel.appendChild(watchCb);
+          watchLabel.appendChild(watchSpan);
+          btnGroup.appendChild(watchLabel);
+
+          if (ytId) {
             const watchBtn = document.createElement('button');
             watchBtn.type = 'button';
             watchBtn.className = 'icon-btn';
@@ -2430,14 +2560,18 @@
 
             btnGroup.appendChild(watchBtn);
             btnGroup.appendChild(ytExt);
-            row.appendChild(btnGroup);
           } else {
-            const badge = document.createElement('span');
-            badge.className = 'pill accent';
-            badge.textContent = 'Open ↗';
-            row.appendChild(badge);
+            const openLink = document.createElement('a');
+            openLink.className = 'pill accent';
+            openLink.style.textDecoration = 'none';
+            openLink.href = item.url || '#';
+            openLink.target = '_blank';
+            openLink.rel = 'noopener noreferrer';
+            openLink.textContent = 'Open ↗';
+            btnGroup.appendChild(openLink);
           }
 
+          row.appendChild(btnGroup);
           wrapper.appendChild(row);
           listEl.appendChild(wrapper);
         });
