@@ -44,12 +44,13 @@ function doGet(e) {
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const gemini = readGeminiStandardStudy_(ss);
-    const activeArc = gemini.Active_Study_Arc || 'Book_Read_Arc';
+    const activeArc = normalizeActiveArc_(gemini.Active_Study_Arc);
+    const activeBookPipeline = formatBookPipeline_(gemini.Active_Book_Pipeline);
     const sprint = readSprintLessons_(ss, activeArc);
     const habits = readStreakGoals_(ss);
 
     const progressPct = computeArcProgressPct_(activeArc, gemini, sprint);
-    const notebookUrl = resolveNotebookUrl_(gemini.Pillar_Notebook_URLs, activeArc, sprint.currentLesson);
+    const notebookUrl = resolveNotebookUrl_(gemini.Pillar_Notebook_URLs, activeArc, sprint.currentLesson, gemini.Active_Book_Pipeline);
     const shortPrimers = readShortPrimers_(ss, gemini);
     const managedCourses = readManagedCourses_(ss);
     const workout = readWorkoutState_(ss);
@@ -59,9 +60,9 @@ function doGet(e) {
     return jsonResponse_({
       ok: true,
       activeArc: activeArc,
-      activeBookPipeline: gemini.Active_Book_Pipeline || '',
+      activeBookPipeline: activeBookPipeline,
       progressPct: progressPct,
-      visualRotationIndex: gemini.Visual_Rotation_Index || '[V-1/5]',
+      visualRotationIndex: resolveVisualRotation_(gemini.Visual_Rotation_Index),
       currentLesson: sprint.currentLesson,
       pendingLessons: sprint.pendingLessons,
       projectLessons: sprint.projectLessons,
@@ -76,8 +77,8 @@ function doGet(e) {
         items: sprint.stickingPointItems,
       },
       notebookUrl: notebookUrl,
-      primerNotebookUrl: (shortPrimers.lesson && shortPrimers.lesson.notebookUrl) || resolveUrlByKey_(gemini.Primer_Notebook_URL || gemini.Pillar_Notebook_URLs, ['primer', 'primers', 'short_primers'], notebookUrl),
-      newsNotebookUrl: resolveUrlByKey_(gemini.News_Notebook_URL || gemini.Pillar_Notebook_URLs, ['news', 'tech_news', 'news_pulse'], notebookUrl),
+      primerNotebookUrl: (shortPrimers.lesson && shortPrimers.lesson.notebookUrl) || resolveUrlByKey_(firstValidUrlSource_([gemini.Primer_Notebook_URL, gemini.Pillar_Notebook_URLs]), ['primer', 'primers', 'short_primers'], notebookUrl),
+      newsNotebookUrl: resolveUrlByKey_(firstValidUrlSource_([gemini.News_Notebook_URL, gemini.News_Rollup_Notebook_URL, gemini.Pillar_Notebook_URLs]), ['news', 'tech_news', 'news_pulse', 'rollup'], notebookUrl),
       mediaSlot: resolveMediaSlot_(gemini),
       mediaRecommendations: parseMediaList_(gemini.Study_Media_Recommendations || gemini.Cadence_O_Reilly_Media),
       managedCourses: managedCourses,
@@ -190,6 +191,11 @@ function dispatchPost_(ss, payload, now, todayIso) {
     return { ok: true, workout: workout, savedAt: now.toISOString() };
   }
 
+  if (payload.action === 'undo_workout_day') {
+    const workout = undoWorkoutSession_(ss, payload, now);
+    return { ok: true, workout: workout, savedAt: now.toISOString() };
+  }
+
   if (payload.action === 'toggle_sick_pause') {
     const props = PropertiesService.getScriptProperties();
     if (payload.pause) {
@@ -275,20 +281,56 @@ function getAllowedSheet_(ss, tabName) {
 /* Gemini_Updated_Data ([Owner: Standard_Study] only)                         */
 /* -------------------------------------------------------------------------- */
 
+function parseDateOrderKey_(val) {
+  if (!val) return '';
+  if (isDate_(val)) {
+    try {
+      return Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    } catch (_) {}
+  }
+  const s = String(val).trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (m) return m[3] + '-' + m[2] + '-' + m[1];
+  return '';
+}
+
 function readGeminiStandardStudy_(ss) {
   const sheet = getAllowedSheet_(ss, ALLOWED_TABS.GEMINI_UPDATED_DATA);
   if (!sheet) return {};
   const rows = sheet.getDataRange().getValues();
-  const out = {};
+  if (!rows.length) return {};
 
-  for (let i = 0; i < rows.length; i++) {
+  const headers = rows[0];
+  const colName = findExactCol_(headers, ['name', 'key']);
+  const colComments = findExactCol_(headers, ['comments', 'value']);
+  const colDate = findExactCol_(headers, ['date']);
+  const isTabularLog = colName > 0 && colComments >= 0;
+
+  const out = {};
+  const outDates = {};
+
+  for (let i = 1; i < rows.length; i++) {
     const row = rows[i];
     const rowJoined = row.map(function (c) { return String(c || ''); }).join(' | ');
     if (rowJoined.indexOf('[Owner: Standard_Study]') === -1) continue;
 
-    const key = String(row[0] || '').trim();
-    const val = row[1] !== undefined ? row[1] : '';
-    if (key) out[key] = val;
+    if (isTabularLog) {
+      const key = String(row[colName] || '').trim();
+      if (!key) continue;
+      const rawVal = row[colComments] !== undefined ? String(row[colComments]) : '';
+      const cleanVal = rawVal.replace(/^\[Owner:\s*Standard_Study\]\s*/i, '').trim();
+      const dateKey = colDate >= 0 ? parseDateOrderKey_(row[colDate]) : '';
+      if (!Object.prototype.hasOwnProperty.call(out, key) || !outDates[key] || (dateKey && dateKey >= outDates[key])) {
+        out[key] = cleanVal;
+        outDates[key] = dateKey;
+      }
+    } else {
+      const key = String(row[0] || '').trim();
+      const val = row[1] !== undefined ? row[1] : '';
+      if (key) out[key] = val;
+    }
   }
   return out;
 }
@@ -359,7 +401,9 @@ function readSprintLessons_(ss, activeArc) {
   const headers = rows[0];
   const exactCode = findExactCol_(headers, ['lesson_code', 'code', 'lesson_id', 'id']);
   const colCode = exactCode >= 0 ? exactCode : Math.max(0, findCol_(headers, ['lesson_code', 'code']));
+  const colSprintDay = findCol_(headers, ['sprint & day', 'sprint_day', 'sprint']);
   const colTitle = findCol_(headers, ['title', 'topic', 'chapter', 'lesson_title']);
+  const colTheory = findExactCol_(headers, ['lesson theory', 'lesson_theory', 'summary']);
   const colMaterial = findCol_(headers, ['study_material', 'study material', 'theory', 'guide']);
   const colStatus = findCol_(headers, ['status', 'state']);
   const colAudio = findCol_(headers, ['audio_done', 'audio', 'listened']);
@@ -376,6 +420,7 @@ function readSprintLessons_(ss, activeArc) {
   const stickingPointItems = [];
   const newsItems = [];
   const pendingLessons = [];
+  const lockedPendingLessons = [];
   const projectLessons = [];
   let completedLessons = 0;
   let totalLessons = 0;
@@ -386,26 +431,30 @@ function readSprintLessons_(ss, activeArc) {
 
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
-    const rawCode = String(r[colCode] || '').trim();
-    if (!rawCode) continue;
-    const rawTitle = colTitle >= 0 && !isDate_(r[colTitle]) ? String(r[colTitle] || '').trim() : '';
-    const rawMaterialCell = colMaterial >= 0 ? r[colMaterial] : '';
-    const rawMaterial = isDate_(rawMaterialCell) ? '' : String(rawMaterialCell || '').trim();
+    const col0Val = String(r[0] || '').trim();
+    const codeColVal = String(r[colCode] || '').trim();
+    const sprintDayVal = colSprintDay >= 0 ? String(r[colSprintDay] || '').trim() : '';
 
-    // Permanent MISSED_BANK: rows
-    if (rawCode.indexOf('MISSED_BANK:') === 0) {
+    // Permanent MISSED_BANK: rows (may live in col 0 or colCode)
+    const missedCode = col0Val.indexOf('MISSED_BANK:') === 0
+      ? col0Val
+      : (codeColVal.indexOf('MISSED_BANK:') === 0 ? codeColVal : '');
+    if (missedCode) {
       const statusVal = colStatus >= 0 ? String(r[colStatus] || '').trim().toLowerCase() : '';
       const rawQ = colQuiz >= 0 ? String(r[colQuiz] || '').trim() : '';
       let qObj = null;
       if (rawQ) {
         try { qObj = JSON.parse(rawQ); } catch (_) {}
       }
+      const missedPrompt = (colTitle >= 0 && r[colTitle] ? String(r[colTitle]).trim() : '') ||
+        (r[1] ? String(r[1]).trim() : '') ||
+        missedCode;
       if (!qObj || typeof qObj !== 'object') {
         qObj = {
-          id: rawCode,
+          id: missedCode,
           type: 'open_ended',
           topic: 'Missed Bank',
-          prompt: colTitle >= 0 ? String(r[colTitle] || rawCode) : rawCode,
+          prompt: missedPrompt,
           rubric: colFeedback >= 0 && r[colFeedback] ? String(r[colFeedback]) : 'Review your chapter notes.',
         };
       }
@@ -418,8 +467,8 @@ function readSprintLessons_(ss, activeArc) {
       if (statusVal !== 'resolved' && statusVal !== 'passed') {
         missedBankItems.push({
           rowIndex: i + 1,
-          code: rawCode,
-          prompt: colTitle >= 0 ? String(r[colTitle] || '') : rawCode,
+          code: missedCode,
+          prompt: missedPrompt,
           feedback: colFeedback >= 0 ? String(r[colFeedback] || '') : '',
         });
         if (missedBankQuestions.length < 5) {
@@ -428,6 +477,25 @@ function readSprintLessons_(ss, activeArc) {
       }
       continue;
     }
+
+    const rawCode = codeColVal || sprintDayVal;
+    if (!rawCode) continue;
+    const rawTitle = colTitle >= 0 && !isDate_(r[colTitle]) ? String(r[colTitle] || '').trim() : '';
+
+    // Security & noise boundary: never expose work/HSF reminders or legacy habit nudges in StudyHub
+    if (/\b(work routine|hsf[\s_-]?mad|utvecklingssamtal|solveig)\b/i.test(rawCode + ' ' + rawTitle)) {
+      continue;
+    }
+    if (/^(datacamp\s*\(daily\)|khan academy\s*\(weekly\))$/i.test(rawCode)) {
+      continue;
+    }
+
+    const rawMaterialCell = colMaterial >= 0 ? r[colMaterial] : '';
+    const primaryMaterial = isDate_(rawMaterialCell) ? '' : String(rawMaterialCell || '').trim();
+    const theoryFallback = (colTheory >= 0 && colTheory !== colMaterial && !isDate_(r[colTheory]))
+      ? String(r[colTheory] || '').trim()
+      : '';
+    const rawMaterial = primaryMaterial || theoryFallback;
 
     // Route [N-*] Tech News Pulse rows to newsItems instead of Core Study
     if (/^\[N[-_]/i.test(rawCode)) {
@@ -443,10 +511,13 @@ function readSprintLessons_(ss, activeArc) {
 
     totalLessons++;
     const statusStr = colStatus >= 0 ? String(r[colStatus] || '').trim().toLowerCase() : '';
-    const isPassed = statusStr === 'passed' || statusStr === 'done' || statusStr === 'complete';
+    const isPassed = statusStr === 'passed' || statusStr === 'done' || statusStr === 'complete' || /^\[x\]/i.test(statusStr);
     if (isPassed) completedLessons++;
 
-    const stickingTag = colSticking >= 0 ? String(r[colSticking] || '').trim() : '';
+    const isLocked = /locked\s+until/i.test(statusStr);
+    const stickingFromCol = colSticking >= 0 ? String(r[colSticking] || '').trim() : '';
+    const stickingFromStatus = /sticking_point/i.test(statusStr) ? 'STICKING_POINT' : '';
+    const stickingTag = stickingFromCol || stickingFromStatus;
     const hasSticking = Boolean(stickingTag) && !isPassed;
     const isLongCode = rawCode.length > 32;
 
@@ -462,6 +533,8 @@ function readSprintLessons_(ss, activeArc) {
       notebookUrl: colNotebookUrl >= 0 ? String(r[colNotebookUrl] || '').trim() : '',
       feedback: colFeedback >= 0 ? String(r[colFeedback] || '') : '',
       isDayB: hasSticking,
+      isLocked: isLocked,
+      hasRichMaterial: Boolean(primaryMaterial),
       rawQuiz: colQuiz >= 0 ? String(r[colQuiz] || '') : '',
       rawAnswers: colAnswerKey >= 0 ? String(r[colAnswerKey] || '') : '',
     };
@@ -482,7 +555,7 @@ function readSprintLessons_(ss, activeArc) {
           quizQuestions: parseQuizQuestions_(lessonObj.rawQuiz, lessonObj.rawAnswers, false, lessonObj.feedback),
         });
       } else {
-        pendingLessons.push({
+        const pendingItem = {
           rowIndex: lessonObj.rowIndex,
           code: lessonObj.code,
           title: lessonObj.title,
@@ -490,17 +563,20 @@ function readSprintLessons_(ss, activeArc) {
           status: lessonObj.status,
           audio_done: lessonObj.audio_done,
           isDayB: lessonObj.isDayB,
+          isLocked: lessonObj.isLocked,
           remediationUrl: lessonObj.remediationUrl,
           notebookUrl: lessonObj.notebookUrl,
           quizQuestions: parseQuizQuestions_(lessonObj.rawQuiz, lessonObj.rawAnswers, lessonObj.isDayB, lessonObj.feedback),
-        });
+        };
+        if (isLocked) lockedPendingLessons.push(pendingItem);
+        else pendingLessons.push(pendingItem);
       }
     }
 
-    if (!isPassed && !firstPendingLesson && !/^\[(BP|TP)-D\.\d+\]/i.test(rawCode)) {
+    if (!isPassed && !isLocked && !firstPendingLesson && !/^\[(BP|TP)-D\.\d+\]/i.test(rawCode)) {
       firstPendingLesson = lessonObj;
     }
-    if (!isPassed && isBookArc && !arcMatchedPendingLesson && /^\[B[-_]/i.test(rawCode)) {
+    if (!isPassed && !isLocked && isBookArc && !arcMatchedPendingLesson && /^\[B[-_]/i.test(rawCode)) {
       arcMatchedPendingLesson = lessonObj;
     }
   }
@@ -509,11 +585,13 @@ function readSprintLessons_(ss, activeArc) {
   // prioritize oldest unfinished STICKING_POINT; otherwise prefer active-arc match.
   const selected = (stickingPointItems.length >= 3 && oldestStickingLesson)
     ? oldestStickingLesson
-    : (arcMatchedPendingLesson || firstPendingLesson || oldestStickingLesson);
+    : (arcMatchedPendingLesson || oldestStickingLesson || firstPendingLesson || (lockedPendingLessons.length ? lockedPendingLessons[0] : null));
 
   let quizQuestions = [];
   if (selected) {
-    quizQuestions = parseQuizQuestions_(selected.rawQuiz, selected.rawAnswers, selected.isDayB, selected.feedback);
+    quizQuestions = selected.rawQuiz !== undefined
+      ? parseQuizQuestions_(selected.rawQuiz, selected.rawAnswers, selected.isDayB, selected.feedback)
+      : (selected.quizQuestions || []);
     // Exam Gate mode ([B-Finisher] or [Px-Block.N]): merge ALL historical MISSED_BANK: questions
     if (/^\[(B-Finisher|P\d+-Block\.\d+)\]/i.test(selected.code)) {
       selected.isExamGate = true;
@@ -530,6 +608,21 @@ function readSprintLessons_(ss, activeArc) {
     delete selected.rawAnswers;
   }
 
+  // Keep selected currentLesson first in pendingLessons so UI opens directly on it
+  const orderedPending = pendingLessons.concat(lockedPendingLessons);
+  if (selected && orderedPending.length > 1) {
+    const selIdx = orderedPending.findIndex(function (p) { return p.rowIndex === selected.rowIndex; });
+    if (selIdx > 0) {
+      const moved = orderedPending.splice(selIdx, 1)[0];
+      if (selected.isExamGate) moved.isExamGate = true;
+      moved.quizQuestions = quizQuestions;
+      orderedPending.unshift(moved);
+    } else if (selIdx === 0 && selected.isExamGate) {
+      orderedPending[0].isExamGate = true;
+      orderedPending[0].quizQuestions = quizQuestions;
+    }
+  }
+
   return {
     currentLesson: selected,
     quizQuestions: quizQuestions,
@@ -539,7 +632,7 @@ function readSprintLessons_(ss, activeArc) {
     stickingPointCount: stickingPointItems.length,
     stickingPointItems: stickingPointItems.slice(0, 3),
     newsItems: newsItems,
-    pendingLessons: pendingLessons,
+    pendingLessons: orderedPending,
     projectLessons: projectLessons,
     completedLessons: completedLessons,
     totalLessons: totalLessons,
@@ -619,13 +712,19 @@ function writeSprintAttempt_(ss, info) {
   }
 
   // Append permanent MISSED_BANK: rows for any item scoring < 1.0
+  const exactCode = findExactCol_(headers, ['lesson_code', 'code', 'lesson_id', 'id']);
+  const colCode = exactCode >= 0 ? exactCode : 0;
+  const colTitle = findCol_(headers, ['title', 'topic', 'chapter', 'lesson_title']);
   const colQuiz = findCol_(headers, ['quiz_questions', 'quiz questions', 'questions']);
   let missedAdded = 0;
   info.answers.forEach(function (a) {
     if (Number(a.score) < 1) {
       const row = new Array(headers.length).fill('');
-      row[0] = 'MISSED_BANK:' + info.lessonCode + ':' + a.question_id;
-      if (headers.length > 1) row[1] = a.prompt || '';
+      const missedKey = 'MISSED_BANK:' + info.lessonCode + ':' + a.question_id;
+      row[0] = missedKey;
+      if (colCode > 0 && colCode < row.length) row[colCode] = missedKey;
+      if (colTitle >= 0 && colTitle < row.length) row[colTitle] = a.prompt || '';
+      else if (headers.length > 1) row[1] = a.prompt || '';
       if (colStatus >= 0) row[colStatus] = 'Open';
       if (colQuiz >= 0 && a.question) row[colQuiz] = JSON.stringify(a.question);
       if (colFeedback >= 0) row[colFeedback] = info.nowIso + ' | Selected: ' + JSON.stringify(a.selected_ids || []);
@@ -721,7 +820,19 @@ function daysBetweenIso_(isoA, isoB) {
 }
 
 function currentWeekKey_(dateObj) {
-  return Utilities.formatDate(dateObj || new Date(), Session.getScriptTimeZone(), "yyyy-'W'ww");
+  const tz = Session.getScriptTimeZone();
+  const iso = Utilities.formatDate(dateObj || new Date(), tz, 'yyyy-MM-dd');
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) {
+    return Utilities.formatDate(dateObj || new Date(), tz, "yyyy-'W'ww");
+  }
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  // ISO-8601 Monday-start week calculation
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+  return d.getUTCFullYear() + '-W' + (weekNo < 10 ? '0' : '') + weekNo;
 }
 
 function readStreakGoals_(ss) {
@@ -729,7 +840,10 @@ function readStreakGoals_(ss) {
   const now = new Date();
   const todayIso = Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyy-MM-dd');
   const weekKey = currentWeekKey_(now);
-  const khanWeekSaved = PropertiesService.getScriptProperties().getProperty('KHAN_WEEK_DONE') || '';
+  const props = PropertiesService.getScriptProperties();
+  const khanWeekSaved = props.getProperty('KHAN_WEEK_DONE') || '';
+  const studyLastProp = props.getProperty('STUDY_LAST_DATE') || '';
+  const duoLastProp = props.getProperty('DUOLINGO_LAST_DATE') || '';
   const freezes = getFreezes_();
   const out = {
     studyStreak: 0,
@@ -746,18 +860,43 @@ function readStreakGoals_(ss) {
   if (!sheet) return out;
 
   const rows = sheet.getDataRange().getValues();
-  for (let i = 0; i < rows.length; i++) {
+  if (!rows.length) return out;
+  const headers = rows[0];
+  const colDaysDone = findExactCol_(headers, ['days done', 'days_done']);
+  const isDaysDoneSchema = colDaysDone >= 0;
+
+  for (let i = 1; i < rows.length; i++) {
     const label = String(rows[i][0] || '').trim().toLowerCase();
     if (label === 'study') {
-      out.studyStreak = parseStreakNum_(rows[i]);
-      const lastCell = rows[i][2];
-      const lastStr = isDate_(lastCell)
-        ? Utilities.formatDate(lastCell, Session.getScriptTimeZone(), 'yyyy-MM-dd')
-        : String(lastCell || '').trim().slice(0, 10);
-      out.studyDoneToday = (lastStr === todayIso);
+      if (isDaysDoneSchema) {
+        const rawDays = rows[i][colDaysDone];
+        out.studyStreak = (typeof rawDays === 'number' && isFinite(rawDays))
+          ? Math.floor(rawDays)
+          : parseStreakNum_(rows[i]);
+        const cellDate = isDate_(rawDays)
+          ? Utilities.formatDate(rawDays, Session.getScriptTimeZone(), 'yyyy-MM-dd')
+          : (/^\d{4}-\d{2}-\d{2}/.test(String(rawDays || '').trim()) ? String(rawDays).trim().slice(0, 10) : '');
+        const lastStr = studyLastProp || cellDate;
+        out.studyDoneToday = (lastStr === todayIso);
+      } else {
+        out.studyStreak = parseStreakNum_(rows[i]);
+        const lastCell = rows[i][2];
+        const lastStr = isDate_(lastCell)
+          ? Utilities.formatDate(lastCell, Session.getScriptTimeZone(), 'yyyy-MM-dd')
+          : String(lastCell || '').trim().slice(0, 10);
+        out.studyDoneToday = (lastStr === todayIso);
+      }
     } else if (label === 'duolingo') {
-      out.duolingoStreak = parseStreakNum_(rows[i]);
-      out.duolingoDoneToday = toBool_(rows[i][2]);
+      if (isDaysDoneSchema) {
+        const rawDays = rows[i][colDaysDone];
+        out.duolingoStreak = (typeof rawDays === 'number' && isFinite(rawDays))
+          ? Math.floor(rawDays)
+          : parseStreakNum_(rows[i]);
+        out.duolingoDoneToday = (duoLastProp === todayIso);
+      } else {
+        out.duolingoStreak = parseStreakNum_(rows[i]);
+        out.duolingoDoneToday = toBool_(rows[i][2]);
+      }
     }
   }
   const lvl = computeStreakLevel_(out.studyStreak);
@@ -771,17 +910,26 @@ function updateStreakGoals_(ss, opts) {
   const sheet = getAllowedSheet_(ss, ALLOWED_TABS.STREAK_GOALS);
   if (!sheet) return readStreakGoals_(ss);
 
+  const props = PropertiesService.getScriptProperties();
   const rows = sheet.getDataRange().getValues();
-  for (let i = 0; i < rows.length; i++) {
+  if (!rows.length) return readStreakGoals_(ss);
+  const headers = rows[0];
+  const colDaysDone = findExactCol_(headers, ['days done', 'days_done']);
+  const colLongest = findExactCol_(headers, ['longest']);
+  const isDaysDoneSchema = colDaysDone >= 0;
+
+  for (let i = 1; i < rows.length; i++) {
     const label = String(rows[i][0] || '').trim().toLowerCase();
     if (label === 'study' && opts.studyPassed) {
-      const lastCell = rows[i][2];
+      const lastCell = isDaysDoneSchema ? (props.getProperty('STUDY_LAST_DATE') || '') : rows[i][2];
       const lastIso = isDate_(lastCell)
         ? Utilities.formatDate(lastCell, Session.getScriptTimeZone(), 'yyyy-MM-dd')
         : String(lastCell || '').trim().slice(0, 10);
 
       if (lastIso !== opts.todayIso) {
-        const current = parseStreakNum_(rows[i]);
+        const current = (isDaysDoneSchema && typeof rows[i][colDaysDone] === 'number' && isFinite(rows[i][colDaysDone]))
+          ? Math.floor(rows[i][colDaysDone])
+          : parseStreakNum_(rows[i]);
         const gap = daysBetweenIso_(lastIso, opts.todayIso);
         let freezes = getFreezes_();
         let next = 1;
@@ -796,11 +944,38 @@ function updateStreakGoals_(ss, opts) {
           freezes = setFreezes_(freezes - 1);
           next = current + 1;
         }
-        sheet.getRange(i + 1, 2).setValue(next);
-        sheet.getRange(i + 1, 3).setValue(opts.todayIso);
+        if (isDaysDoneSchema) {
+          sheet.getRange(i + 1, colDaysDone + 1).setValue(next);
+          if (colLongest >= 0) {
+            const prevLong = Number(rows[i][colLongest]) || 0;
+            if (next > prevLong) sheet.getRange(i + 1, colLongest + 1).setValue(next);
+          }
+          props.setProperty('STUDY_LAST_DATE', opts.todayIso);
+        } else {
+          sheet.getRange(i + 1, 2).setValue(next);
+          sheet.getRange(i + 1, 3).setValue(opts.todayIso);
+        }
       }
     } else if (label === 'duolingo' && opts.duolingoDone !== undefined) {
-      sheet.getRange(i + 1, 3).setValue(opts.duolingoDone ? 'TRUE' : 'FALSE');
+      if (isDaysDoneSchema) {
+        const prevDate = props.getProperty('DUOLINGO_LAST_DATE') || '';
+        const current = (typeof rows[i][colDaysDone] === 'number' && isFinite(rows[i][colDaysDone]))
+          ? Math.floor(rows[i][colDaysDone])
+          : parseStreakNum_(rows[i]);
+        if (opts.duolingoDone && prevDate !== opts.todayIso) {
+          const next = current + 1;
+          sheet.getRange(i + 1, colDaysDone + 1).setValue(next);
+          if (colLongest >= 0 && next > (Number(rows[i][colLongest]) || 0)) {
+            sheet.getRange(i + 1, colLongest + 1).setValue(next);
+          }
+          props.setProperty('DUOLINGO_LAST_DATE', opts.todayIso);
+        } else if (!opts.duolingoDone && prevDate === opts.todayIso) {
+          sheet.getRange(i + 1, colDaysDone + 1).setValue(Math.max(0, current - 1));
+          props.setProperty('DUOLINGO_LAST_DATE', '');
+        }
+      } else {
+        sheet.getRange(i + 1, 3).setValue(opts.duolingoDone ? 'TRUE' : 'FALSE');
+      }
     }
   }
   return readStreakGoals_(ss);
@@ -833,6 +1008,43 @@ function sendDailyNudge() {
 /* Helpers                                                                    */
 /* -------------------------------------------------------------------------- */
 
+function normalizeActiveArc_(rawArc) {
+  const s = String(rawArc || '').trim();
+  if (!s) return 'Book_Read_Arc';
+  if (s.length <= 40) return s;
+  if (/currently in\s+Theory_Arc/i.test(s)) return 'Theory_Arc';
+  if (/Book_Read_Arc|Book_Arc/i.test(s)) return 'Book_Read_Arc';
+  if (/Theory_Arc/i.test(s)) return 'Theory_Arc';
+  return s.slice(0, 40);
+}
+
+function formatBookPipeline_(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (s.length <= 80) return s;
+  const bookM = s.match(/Active Book:\s*([^;|]+)/i);
+  const chM = s.match(/Current_Chapter\s*=\s*(\d+)/i);
+  if (bookM) {
+    return bookM[1].trim() + (chM ? (' · Ch. ' + chM[1]) : '');
+  }
+  return s.slice(0, 80);
+}
+
+function resolveVisualRotation_(raw) {
+  const s = String(raw || '').trim();
+  const m = s.match(/\[V-\d+\/\d+\]/);
+  return m ? m[0] : (s && s.length <= 20 ? s : '[V-1/5]');
+}
+
+function firstValidUrlSource_(candidates) {
+  for (let i = 0; i < candidates.length; i++) {
+    const s = String(candidates[i] || '').trim();
+    if (!s || /^\(pending\)$/i.test(s)) continue;
+    if (/https?:\/\//i.test(s) || s.indexOf('{') === 0) return s;
+  }
+  return '';
+}
+
 function computeArcProgressPct_(activeArc, gemini, sprint) {
   if (sprint.totalLessons > 0) {
     return Math.min(100, Math.round((sprint.completedLessons / sprint.totalLessons) * 100));
@@ -842,16 +1054,21 @@ function computeArcProgressPct_(activeArc, gemini, sprint) {
   return m ? Number(m[1]) : 0;
 }
 
-function resolveNotebookUrl_(rawUrls, activeArc, currentLesson) {
+function resolveNotebookUrl_(rawUrls, activeArc, currentLesson, bookPipelineRaw) {
   const fallback = 'https://notebooklm.google.com/';
   if (currentLesson && currentLesson.notebookUrl && currentLesson.notebookUrl.indexOf('http') === 0) {
     return currentLesson.notebookUrl;
+  }
+  const code = currentLesson && currentLesson.code ? String(currentLesson.code) : '';
+  const isBookLesson = /^\[B[-_]/i.test(code) || (!/^\[P\d/i.test(code) && /book/i.test(String(activeArc || '')));
+  if (isBookLesson && bookPipelineRaw) {
+    const bookUrlM = String(bookPipelineRaw).match(/NotebookLM:\s*(https?:\/\/[^\s,;"'|]+)/i);
+    if (bookUrlM) return bookUrlM[1];
   }
   if (!rawUrls) return fallback;
   const s = String(rawUrls).trim();
   if (s.indexOf('http') === 0) return s.split(/\s+/)[0];
 
-  const code = currentLesson && currentLesson.code ? String(currentLesson.code) : '';
   const prefixMatch = code.match(/^\[([A-Za-z0-9]+)/);
   const prefix = prefixMatch ? prefixMatch[1] : '';
 
@@ -868,7 +1085,8 @@ function resolveNotebookUrl_(rawUrls, activeArc, currentLesson) {
   } catch (_) {
     // Plain-text fallback: e.g. "P1: https://notebooklm.google.com/... | Book: https://..."
     const segments = s.split(/[\r\n|;]+/);
-    const needles = [code, prefix, activeArc, /book/i.test(String(activeArc || '')) ? 'book' : ''].filter(Boolean);
+    const pillarMap = prefix.match(/^P(\d+)$/i) ? ('pillar ' + prefix.slice(1)) : '';
+    const needles = [code, prefix, pillarMap, activeArc, /book/i.test(String(activeArc || '')) ? 'book' : ''].filter(Boolean);
     for (let n = 0; n < needles.length; n++) {
       const needle = needles[n].toLowerCase();
       for (let i = 0; i < segments.length; i++) {
@@ -911,7 +1129,12 @@ function resolveUrlByKey_(rawUrls, keys, fallback) {
 
 function resolveMediaSlot_(gemini) {
   const cadence = String(gemini.Cadence_O_Reilly_Media || '').trim();
-  return cadence || '[M-1/3]';
+  if (!cadence) return '[M-1/3]';
+  const nextM = cadence.match(/next media slot\s*(\[M-\d+\/\d+\])/i);
+  if (nextM) return nextM[1];
+  const anyM = cadence.match(/\[M-\d+\/\d+\]/g);
+  if (anyM && anyM.length) return anyM[anyM.length - 1];
+  return cadence.length <= 24 ? cadence : '[M-1/3]';
 }
 
 function parseMediaList_(raw) {
@@ -996,22 +1219,32 @@ function readManagedCourses_(ss) {
   const rows = sheet.getDataRange().getValues();
   if (rows.length < 2) return [];
 
-  const headers = rows[0];
-  const colCourse = Math.max(0, findCol_(headers, ['course', 'title', 'name']));
+  // Locate the header row containing "Course" (may be row 0 or inside a sub-table like "Ongoing Managed Courses")
+  let headerRowIdx = -1;
+  for (let r = 0; r < rows.length; r++) {
+    if (findExactCol_(rows[r], ['course']) >= 0) {
+      headerRowIdx = r;
+      break;
+    }
+  }
+  if (headerRowIdx < 0) return [];
+
+  const headers = rows[headerRowIdx];
+  const colCourse = findExactCol_(headers, ['course']);
   const colProvider = findCol_(headers, ['provider', 'platform', 'source']);
   const colChunk = findCol_(headers, ['next_chunk', 'chunk', 'module', 'lesson']);
   const colUrl = findCol_(headers, ['url', 'link']);
   const colStatus = findCol_(headers, ['status', 'state']);
 
   const out = [];
-  for (let i = 1; i < rows.length; i++) {
+  for (let i = headerRowIdx + 1; i < rows.length; i++) {
     const r = rows[i];
     const course = String(r[colCourse] || '').trim();
     if (!course) continue;
 
     const status = colStatus >= 0 ? String(r[colStatus] || '').trim() : '';
     const statusLower = status.toLowerCase();
-    if (statusLower === 'done' || statusLower === 'completed' || statusLower === 'passed') continue;
+    if (statusLower === 'done' || statusLower === 'completed' || statusLower === 'passed' || /^\[x\]/i.test(statusLower)) continue;
 
     out.push({
       rowIndex: i + 1,
@@ -1285,6 +1518,17 @@ function readWorkoutState_(ss) {
   };
 }
 
+function ensureWorkoutSheet_(ss, tabName, headers) {
+  let sheet = getAllowedSheet_(ss, tabName);
+  if (!sheet && typeof ss.insertSheet === 'function') {
+    sheet = ss.insertSheet(tabName);
+    if (sheet && Array.isArray(headers) && headers.length) {
+      sheet.appendRow(headers);
+    }
+  }
+  return sheet;
+}
+
 function logWorkoutSession_(ss, payload, now, todayIso) {
   const props = PropertiesService.getScriptProperties();
   const day = String(payload.day || 'A').trim().toUpperCase() === 'B' ? 'B' : 'A';
@@ -1298,7 +1542,7 @@ function logWorkoutSession_(ss, payload, now, todayIso) {
     ? (baseNotes ? (baseNotes + ' | Form filmed: ' + formFilmedEx) : ('Form filmed: ' + formFilmedEx))
     : baseNotes;
 
-  const logSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_LOG);
+  const logSheet = ensureWorkoutSheet_(ss, ALLOWED_TABS.WORKOUT_LOG, ['Timestamp', 'Day', 'Exercises_JSON', 'Notes']);
   if (logSheet) {
     logSheet.appendRow([now.toISOString(), day, JSON.stringify(exercises), combinedNotes]);
   }
@@ -1316,7 +1560,7 @@ function logWorkoutSession_(ss, payload, now, todayIso) {
   }
 
   const prevWeightByEx = {};
-  const histSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_HISTORY);
+  const histSheet = ensureWorkoutSheet_(ss, ALLOWED_TABS.WORKOUT_HISTORY, ['Timestamp', 'Week', 'Day', 'Exercise', 'Sets_Done', 'Reps', 'Weight_kg', 'Delta_kg']);
   if (histSheet) {
     const hRows = histSheet.getDataRange().getValues();
     for (let i = 1; i < hRows.length; i++) {
@@ -1327,21 +1571,38 @@ function logWorkoutSession_(ss, payload, now, todayIso) {
 
   const weekKey = currentWeekKey_(now);
   const planSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_PLAN);
+  const planRows = planSheet ? planSheet.getDataRange().getValues() : [];
   exercises.forEach(function (ex) {
-    const rowIdx = Number(ex.rowIndex) || 0;
+    let rowIdx = Number(ex.rowIndex) || 0;
+    const exName = String(ex.exercise || '').trim();
     const newWeight = Number(ex.weightKg) || 0;
     const newReps = Number(ex.reps) || 0;
-    if (planSheet && rowIdx >= 2) {
-      planSheet.getRange(rowIdx, 5).setValue(newReps);
-      planSheet.getRange(rowIdx, 6).setValue(newWeight);
+    if (planSheet && planRows.length >= 2) {
+      const matchesHint = rowIdx >= 2 && rowIdx <= planRows.length &&
+        String(planRows[rowIdx - 1][0] || '').trim().toUpperCase() === day &&
+        (!exName || String(planRows[rowIdx - 1][2] || '').trim().toLowerCase() === exName.toLowerCase());
+      if (!matchesHint && exName) {
+        rowIdx = 0;
+        for (let r = 1; r < planRows.length; r++) {
+          if (String(planRows[r][0] || '').trim().toUpperCase() === day &&
+              String(planRows[r][2] || '').trim().toLowerCase() === exName.toLowerCase()) {
+            rowIdx = r + 1;
+            break;
+          }
+        }
+      }
+      if (rowIdx >= 2) {
+        planSheet.getRange(rowIdx, 5).setValue(newReps);
+        planSheet.getRange(rowIdx, 6).setValue(newWeight);
+      }
     }
-    if (histSheet && ex.exercise) {
-      const prevW = prevWeightByEx[ex.exercise] !== undefined ? prevWeightByEx[ex.exercise] : newWeight;
+    if (histSheet && exName) {
+      const prevW = prevWeightByEx[exName] !== undefined ? prevWeightByEx[exName] : newWeight;
       const delta = Math.round((newWeight - prevW) * 100) / 100;
       const setsDone = Array.isArray(ex.setChecks)
         ? ex.setChecks.filter(Boolean).length
         : (ex.done ? (Number(ex.sets) || 3) : 0);
-      histSheet.appendRow([now.toISOString(), weekKey, day, ex.exercise, setsDone, newReps, newWeight, delta]);
+      histSheet.appendRow([now.toISOString(), weekKey, day, exName, setsDone, newReps, newWeight, delta]);
     }
   });
 
@@ -1367,6 +1628,36 @@ function logWorkoutSession_(ss, payload, now, todayIso) {
   }
   props.setProperty('WORKOUT_LAST_DATE', todayIso);
   props.setProperty('WORKOUT_PAUSED_UNTIL', '');
+  return readWorkoutState_(ss);
+}
+
+function undoWorkoutSession_(ss, payload, now) {
+  const logSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_LOG);
+  if (!logSheet) return readWorkoutState_(ss);
+  const thisWeek = currentWeekKey_(now);
+  const rows = logSheet.getDataRange().getValues();
+  const weekRowIndices = [];
+  for (let i = 1; i < rows.length; i++) {
+    const ts = rows[i][0];
+    const dStr = String(rows[i][1] || '').trim().toUpperCase();
+    if (!ts || (dStr !== 'A' && dStr !== 'B')) continue;
+    const dt = isDate_(ts) ? ts : new Date(String(ts));
+    if (isFinite(dt.getTime()) && currentWeekKey_(dt) === thisWeek) {
+      weekRowIndices.push(i + 1);
+    }
+  }
+  if (!weekRowIndices.length) return readWorkoutState_(ss);
+
+  const slotIdx = (payload && typeof payload.slotIndex === 'number' && payload.slotIndex >= 0 && payload.slotIndex < weekRowIndices.length)
+    ? payload.slotIndex
+    : (weekRowIndices.length - 1);
+  const targetRow = weekRowIndices[slotIdx];
+  if (typeof logSheet.deleteRow === 'function') {
+    logSheet.deleteRow(targetRow);
+  } else {
+    logSheet.getRange(targetRow, 1).setValue('');
+    logSheet.getRange(targetRow, 2).setValue('');
+  }
   return readWorkoutState_(ss);
 }
 

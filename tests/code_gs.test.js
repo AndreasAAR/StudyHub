@@ -760,3 +760,138 @@ test('finish_workout persists rotating formCheck exercise date and logs note wit
   assert.equal(finRes2.workout.formChecks.Squat, '2026-12-17');
   assert.equal(sheets.Workout_Log._rows[2][3], '');
 });
+
+test('real sheet schemas: tabular Gemini_Updated_Data, Sprint & Day fallback, HSF filter, and Days Done Streak_Goals:', () => {
+  const sheets = {
+    Gemini_Updated_Data: createMockSheet([
+      ['Date', 'Name', 'Type', 'Comments', 'Fixed_Days'],
+      ['2026-12-17', 'Active_Book_Pipeline', 'Book_State_Memory', '[Owner: Standard_Study] Active Book: AI Engineering (Chip Huyen) ; Current_Chapter = 7 | NotebookLM: https://notebook.google.com/notebook/book-live', 'Daily'],
+      ['2026-12-13', 'Active_Book_Pipeline', 'Book_State_Memory', '[Owner: Standard_Study] Active Book: Older Row ; Current_Chapter = 6', 'Daily'],
+      ['2026-12-10', 'Active_Study_Arc', 'Focus_Arc_State', '[Owner: Standard_Study] Alternating 14-Lesson Focus Arcs: currently in Book_Arc (Chip Huyen)', 'Rotational'],
+      ['2026-12-18', 'Tech_News_Digest', 'Tech_News_Digest', '[Owner: Standard_Study] [{"id":"n1","code":"[N-D.1]","title":"Iceberg V4","body":"Summary"}]', 'Daily'],
+      ['2026-12-09', 'News_Rollup_Notebook_URL', 'Pillar_Notebook_Mapping', '[Owner: Standard_Study] Tech News Weekly Rollups: https://notebook.google.com/notebook/news-live', 'Permanent'],
+      ['24/12/2026', 'News_Notebook_URL', 'Notebook_URL_Mapping', '[Owner: Standard_Study] (pending)', 'Permanent'],
+      ['2026-12-17', 'Cadence_O_Reilly_Media', 'Cadence_Tracker', '[Owner: Standard_Study] [M-1/3] Done; next media slot [M-2/3].', 'Every 3rd day'],
+    ]),
+    Sprint_Lessons_Log: createMockSheet([
+      ['Date Added', 'Sprint & Day', 'Topic', 'Lesson Theory', 'Quiz_Questions', 'Status', 'Attempts_And_Score', 'Success_Rate', 'Last_Attempt_Feedback_And_Next_Review', 'Study_Material', 'Lesson_Code'],
+      ['2026-11-11', 'Sprint 1, Day 1', 'Security & Zero-Trust', 'Summary', '[]', 'Passed', '1/1', '100%', 'PASSED', '', '[P1-D.1]'],
+      ['2026-11-12', 'Sprint 1, Day 2', 'Secrets', 'Summary', '1) Q?', '[x] Done', '1/1', '100%', 'Done', '', ''],
+      ['2026-12-09', 'Work Routine (Daily)', 'Work Routine (Daily Reminder): Run HSF MAD daily briefing', 'HSF', '1) Run?', '[ ] Pending', '0/0', '-', '', '', ''],
+      ['2026-12-13', '[B-Ch.2] Catch-Up Quiz (>= 80%)', '[B-Ch.2] Understanding Foundation Models', 'Theory', '1) Q1?\n2) Q2?', '[ ] STICKING_POINT', '2/2', '70%', 'Retry', '## Deep Dive Ch.2', ''],
+      ['2026-12-10', '[B-Finisher] Step 1', '[B-Finisher] Infodump', 'Theory', '1) Q?', '[ ] Queued (Locked until Ch 1-10 Done)', '0/1', '-', '', '', ''],
+      ['MISSED_BANK:[P1-D.1]:q2', 'Which TWO design choices?', '', '', JSON.stringify({ id: 'q2', type: 'single_select', prompt: 'Q2?', options: [{ id: 'a', text: 'A' }], correct_ids: ['a'] }), 'Open', '', '', '2026-12-21 | Selected: ["b"]', '', ''],
+    ]),
+    'Streak_Goals:': createMockSheet([
+      ['Habit Streak Counts', 'Started', 'Days Done', 'Longest', 'Goal', 'Details'],
+      ['Duolingo', '06/10/2026', 79, 153, 365, 'Daily practice'],
+      ['Study', '30/10/2026', 5, 21, 365, 'Daily study'],
+    ]),
+    Tech_Curriculum_Tracker: createMockSheet([
+      ['', 'Tech Curriculum Tracker'],
+      ['', 'Domain', 'Topic / Concept', 'Status'],
+      ['', 'Data Engineering', 'Iceberg', 'Learning'],
+      ['', 'Ongoing Managed Courses'],
+      ['', 'Course', 'Provider', 'Next_Chunk', 'URL', 'Status'],
+      ['', 'Agentic AI', 'DeepLearning.AI', '[DLAI-1.2]', 'https://learn.deeplearning.ai/', 'In Progress'],
+    ]),
+  };
+
+  const ctx = loadCodeGs(sheets, { STUDYHUB_TOKEN: 'secret-test-token' });
+  const res = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+
+  assert.equal(res.ok, true);
+  assert.equal(res.activeArc, 'Book_Read_Arc');
+  assert.equal(res.activeBookPipeline, 'AI Engineering (Chip Huyen) · Ch. 7');
+  assert.equal(res.notebookUrl, 'https://notebook.google.com/notebook/book-live');
+  assert.equal(res.newsNotebookUrl, 'https://notebook.google.com/notebook/news-live');
+  assert.equal(res.mediaSlot, '[M-2/3]');
+  assert.equal(res.newsDigest.length, 1);
+  assert.equal(res.newsDigest[0].code, '[N-D.1]');
+
+  // Sprint_Lessons_Log fallback + HSF exclusion + MISSED_BANK recovery + selected first
+  assert.equal(res.currentLesson.code, '[B-Ch.2] Catch-Up Quiz (>= 80%)');
+  assert.equal(res.currentLesson.isDayB, true);
+  assert.equal(res.pendingLessons[0].code, '[B-Ch.2] Catch-Up Quiz (>= 80%)');
+  assert.equal(res.pendingLessons.some((p) => /hsf|work routine/i.test(p.code + ' ' + p.title)), false);
+  assert.equal(res.missedBank.count, 1);
+  assert.equal(res.stickingPoints.count, 1);
+  assert.equal(res.managedCourses.length, 1);
+  assert.equal(res.managedCourses[0].course, 'Agentic AI');
+
+  // Streak_Goals: preserves Started column and updates Days Done cleanly
+  assert.equal(res.habits.studyStreak, 5);
+  assert.equal(res.habits.duolingoStreak, 79);
+  assert.equal(res.habits.duolingoDoneToday, false);
+
+  const duoRes = JSON.parse(
+    ctx.doPost({
+      postData: { contents: JSON.stringify({ token: 'secret-test-token', action: 'toggle_duolingo', duolingoDone: true }) },
+    }).getContent()
+  );
+  assert.equal(duoRes.ok, true);
+  assert.equal(duoRes.habits.duolingoDoneToday, true);
+  assert.equal(duoRes.habits.duolingoStreak, 80);
+  assert.equal(sheets['Streak_Goals:']._rows[1][1], '06/10/2026'); // Started untouched
+  assert.equal(sheets['Streak_Goals:']._rows[1][2], 80); // Days Done incremented, not overwritten with 'TRUE'
+});
+
+test('finish_workout auto-creates missing Workout_Log & Workout_History and undo_workout_day unmarks slot', () => {
+  const sheets = defaultSheets();
+  sheets.Workout_Plan = createMockSheet([
+    ['Day', 'Order', 'Exercise', 'Sets', 'Reps', 'Weight_kg', 'Step_kg', 'Notes'],
+    ['A', 1, 'Db romDeadlift', 3, 13, 14, 1, '8-15'],
+    ['B', 1, 'Bent row', 3, 15, 13, 1, '8-16'],
+  ]);
+  // Intentionally omit Workout_Log and Workout_History to simulate missing tabs in live Sheet
+  const createdSheets = {};
+  const mockSs = {
+    getSheetByName(name) {
+      return createdSheets[name] || sheets[name] || null;
+    },
+    insertSheet(name) {
+      const sh = createMockSheet([]);
+      sh.deleteRow = (row1Based) => { sh._rows.splice(row1Based - 1, 1); };
+      createdSheets[name] = sh;
+      return sh;
+    },
+  };
+
+  const ctx = loadCodeGs(sheets, { STUDYHUB_TOKEN: 'secret-test-token' });
+  ctx.SpreadsheetApp.getActiveSpreadsheet = () => mockSs;
+
+  const finRes = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          action: 'finish_workout',
+          day: 'A',
+          exercises: [{ rowIndex: 2, exercise: 'Db romDeadlift', sets: 3, reps: 14, weightKg: 14, setChecks: [true, true, true] }],
+        }),
+      },
+    }).getContent()
+  );
+
+  assert.equal(finRes.ok, true);
+  assert.ok(createdSheets.Workout_Log);
+  assert.ok(createdSheets.Workout_History);
+  assert.deepEqual(finRes.workout.weekSessions, ['A']);
+  assert.equal(finRes.workout.sessionsThisWeek, 1);
+  assert.equal(sheets.Workout_Plan._rows[1][4], 14);
+
+  const undoRes = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          action: 'undo_workout_day',
+          slotIndex: 0,
+        }),
+      },
+    }).getContent()
+  );
+  assert.equal(undoRes.ok, true);
+  assert.deepEqual(undoRes.workout.weekSessions, []);
+  assert.equal(undoRes.workout.sessionsThisWeek, 0);
+});

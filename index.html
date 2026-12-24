@@ -962,6 +962,7 @@
         <div class="meta-row" style="justify-content:space-between;">
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button class="icon-btn" id="switchDayBtn" type="button" style="font-size:12px;padding:5px 9px;">Switch A/B</button>
+            <button class="icon-btn" id="toggleDayDoneBtn" type="button" style="font-size:12px;padding:5px 9px;border-color:var(--success);color:#bbf7d0;">✓ Mark Day Done</button>
             <button class="icon-btn" id="sickPauseBtn" type="button" style="font-size:12px;padding:5px 9px;">🤒 I'm Sick (14d)</button>
           </div>
           <span class="pill accent hidden" id="workoutDraftPill" style="font-size:11px;padding:3px 8px;">💾 Saved locally</span>
@@ -1348,6 +1349,7 @@
         workoutRefreshBtn: document.getElementById('workoutRefreshBtn'),
         workoutDraftPill: document.getElementById('workoutDraftPill'),
         switchDayBtn: document.getElementById('switchDayBtn'),
+        toggleDayDoneBtn: document.getElementById('toggleDayDoneBtn'),
         sickPauseBtn: document.getElementById('sickPauseBtn'),
         workoutWeekMetric: document.getElementById('workoutWeekMetric'),
         workoutStreakMetric: document.getElementById('workoutStreakMetric'),
@@ -1765,13 +1767,16 @@
         // 2. Push any queued offline ops first so background GET doesn't overwrite just-finished work
         await flushQueue();
 
-        // 3. Background revalidate (Stale-While-Revalidate) without clobbering active drafts/quiz
+        // 3. Background revalidate (Stale-While-Revalidate) with cache-busting so iOS PWA always gets fresh Sheet data
+        const refreshBtns = [el.refreshBtn, el.workoutRefreshBtn].filter(Boolean);
+        refreshBtns.forEach(function (b) { b.disabled = true; b.textContent = '…'; });
         try {
           const sep = state.apiUrl.indexOf('?') === -1 ? '?' : '&';
-          const getUrl = state.apiToken
-            ? (state.apiUrl + sep + 'token=' + encodeURIComponent(state.apiToken))
-            : state.apiUrl;
-          const res = await fetch(getUrl, { method: 'GET' });
+          const qp = [];
+          if (state.apiToken) qp.push('token=' + encodeURIComponent(state.apiToken));
+          qp.push('_ts=' + Date.now());
+          const getUrl = state.apiUrl + sep + qp.join('&');
+          const res = await fetch(getUrl, { method: 'GET', cache: 'no-store' });
           if (!res.ok) throw new Error('HTTP ' + res.status);
           const json = await res.json();
           if (!json.ok) throw new Error(json.error || 'Apps Script error');
@@ -1802,6 +1807,8 @@
             if (options.initialBoot) restoreUiContext();
             showBanner('Could not reach Apps Script (' + err.message + '). Loaded Demo Mode.', 'warn', 'Settings', openSettings);
           }
+        } finally {
+          refreshBtns.forEach(function (b) { b.disabled = false; b.textContent = '↻'; });
         }
       }
 
@@ -2239,11 +2246,11 @@
         el.workoutDraftPill.classList.toggle('hidden', !active);
       }
 
-      function initWorkoutState() {
+      function initWorkoutState(preferredDay) {
         const w = state.data && state.data.workout;
         if (!w) return;
         const draft = readJsonStorage(STORAGE_KEYS.WORKOUT_DRAFT, null);
-        if (hasActiveWorkoutDraft(draft)) {
+        if (!preferredDay && hasActiveWorkoutDraft(draft)) {
           state.workoutDay = draft.day;
           if (typeof draft.slotIdx === 'number') state.workoutSlotIdx = draft.slotIdx;
           state.workoutExercises = draft.exercises;
@@ -2252,8 +2259,20 @@
           updateWorkoutDraftPill();
           return;
         }
-        localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
-        state.workoutDay = w.nextDay || 'A';
+        if (!hasActiveWorkoutDraft(draft)) {
+          localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
+        }
+        const pattern = Array.isArray(w.weekPattern) && w.weekPattern.length === 3
+          ? w.weekPattern
+          : (w.isOddWeek === false ? ['B', 'A', 'B'] : ['A', 'B', 'A']);
+        const doneList = Array.isArray(w.weekSessions) ? w.weekSessions : [];
+        if (preferredDay === 'A' || preferredDay === 'B') {
+          state.workoutDay = preferredDay;
+        } else if (typeof state.workoutSlotIdx === 'number' && state.workoutSlotIdx >= 0 && state.workoutSlotIdx < pattern.length) {
+          state.workoutDay = state.workoutSlotIdx < doneList.length ? doneList[state.workoutSlotIdx] : pattern[state.workoutSlotIdx];
+        } else {
+          state.workoutDay = w.nextDay || pattern[0] || 'A';
+        }
         const src = state.workoutDay === 'B' ? (w.exercisesB || []) : (w.exercisesA || []);
         state.workoutExercises = src.map(function (ex) {
           const count = Math.max(1, Number(ex.sets) || 3);
@@ -2274,6 +2293,38 @@
           updatedAt: Date.now(),
         });
         updateWorkoutDraftPill();
+      }
+
+      function applyOptimisticWorkoutFinish(day) {
+        if (!state.data || !state.data.workout) return;
+        const w = state.data.workout;
+        if (!Array.isArray(w.weekSessions)) w.weekSessions = [];
+        if (!Array.isArray(w.weekSessionDates)) w.weekSessionDates = [];
+        w.weekSessions.push(day);
+        w.weekSessionDates.push(todayKey());
+        w.sessionsThisWeek = (Number(w.sessionsThisWeek) || 0) + 1;
+        w.lastDay = day;
+        w.lastDate = todayKey();
+        const pattern = Array.isArray(w.weekPattern) && w.weekPattern.length === 3 ? w.weekPattern : ['A', 'B', 'A'];
+        w.nextDay = pattern[Math.min(w.sessionsThisWeek, 2)];
+        writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
+      }
+
+      function applyOptimisticWorkoutUndo(slotIdx) {
+        if (!state.data || !state.data.workout) return;
+        const w = state.data.workout;
+        if (!Array.isArray(w.weekSessions) || !w.weekSessions.length) return;
+        const removeIdx = (typeof slotIdx === 'number' && slotIdx >= 0 && slotIdx < w.weekSessions.length)
+          ? slotIdx
+          : (w.weekSessions.length - 1);
+        w.weekSessions.splice(removeIdx, 1);
+        if (Array.isArray(w.weekSessionDates) && removeIdx < w.weekSessionDates.length) {
+          w.weekSessionDates.splice(removeIdx, 1);
+        }
+        w.sessionsThisWeek = Math.max(0, w.weekSessions.length);
+        const pattern = Array.isArray(w.weekPattern) && w.weekPattern.length === 3 ? w.weekPattern : ['A', 'B', 'A'];
+        w.nextDay = pattern[Math.min(w.sessionsThisWeek, 2)];
+        writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
       }
 
       function renderWorkoutView() {
@@ -2346,6 +2397,7 @@
           pill.addEventListener('click', function () {
             state.workoutSlotIdx = idx;
             state.workoutDay = targetDay;
+            localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
             const src = targetDay === 'B' ? (w.exercisesB || []) : (w.exercisesA || []);
             state.workoutExercises = src.map(function (ex) {
               const count = Math.max(1, Number(ex.sets) || 3);
@@ -2353,11 +2405,24 @@
             });
             state.workoutFormCheck = null;
             ensureWorkoutFormCheck(true);
-            saveWorkoutDraft();
+            saveUiState();
             renderWorkoutView();
           });
           el.workoutWeekStrip.appendChild(pill);
         });
+
+        const viewingDoneSlot = typeof state.workoutSlotIdx === 'number' && state.workoutSlotIdx >= 0 && state.workoutSlotIdx < doneList.length;
+        if (el.toggleDayDoneBtn) {
+          if (viewingDoneSlot) {
+            el.toggleDayDoneBtn.textContent = '↩ Unmark Slot ' + (state.workoutSlotIdx + 1);
+            el.toggleDayDoneBtn.style.borderColor = 'var(--warn)';
+            el.toggleDayDoneBtn.style.color = '#fde68a';
+          } else {
+            el.toggleDayDoneBtn.textContent = '✓ Mark ' + state.workoutDay + ' Done';
+            el.toggleDayDoneBtn.style.borderColor = 'var(--success)';
+            el.toggleDayDoneBtn.style.color = '#bbf7d0';
+          }
+        }
 
         if (w.isPaused) {
           el.sickPauseBtn.textContent = '▶ Resume Workout';
@@ -3732,7 +3797,9 @@
       el.domainWorkoutBtn.addEventListener('click', function () { setDomain('workout'); });
       el.switchDayBtn.addEventListener('click', function () {
         const w = (state.data && state.data.workout) || {};
+        state.workoutSlotIdx = null;
         state.workoutDay = state.workoutDay === 'A' ? 'B' : 'A';
+        localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
         const src = state.workoutDay === 'B' ? (w.exercisesB || []) : (w.exercisesA || []);
         state.workoutExercises = src.map(function (ex) {
           const count = Math.max(1, Number(ex.sets) || 3);
@@ -3740,7 +3807,7 @@
         });
         state.workoutFormCheck = null;
         ensureWorkoutFormCheck(true);
-        saveWorkoutDraft();
+        saveUiState();
         renderWorkoutView();
       });
       el.formCheckCheckbox.addEventListener('change', function () {
@@ -3823,7 +3890,7 @@
           }
         }
       });
-      el.finishWorkoutBtn.addEventListener('click', async function () {
+      async function completeWorkoutSession() {
         const fc = state.workoutFormCheck
           ? { exercise: state.workoutFormCheck.exercise, filmed: Boolean(state.workoutFormCheck.filmed) }
           : null;
@@ -3840,37 +3907,108 @@
         }
         if (!state.apiUrl) {
           localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
+          state.workoutSlotIdx = null;
+          applyOptimisticWorkoutFinish(payload.day);
           initWorkoutState();
           renderWorkoutView();
-          showBanner('Demo Workout ' + state.workoutDay + ' complete!', 'success');
+          showBanner('Demo Workout ' + payload.day + ' saved!', 'success');
           return;
         }
         if (!navigator.onLine) {
+          state.workoutSlotIdx = null;
+          applyOptimisticWorkoutFinish(payload.day);
           queuePayload(payload);
-          showBanner('Offline: workout queued locally — will auto-sync when back online.', 'warn');
+          showBanner('Offline: Workout ' + payload.day + ' marked green locally — will sync when online.', 'warn');
           return;
         }
         el.finishWorkoutBtn.disabled = true;
+        if (el.toggleDayDoneBtn) el.toggleDayDoneBtn.disabled = true;
         el.finishWorkoutBtn.textContent = 'Syncing...';
         try {
           const res = await postToAppsScript(payload);
           if (!res.ok) throw new Error(res.error || 'Sync failed');
           localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
+          state.workoutSlotIdx = null;
           if (res.workout) {
             state.data.workout = res.workout;
             writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
+          } else {
+            applyOptimisticWorkoutFinish(payload.day);
           }
           initWorkoutState();
           renderWorkoutView();
+          saveUiState();
           showBanner('Workout ' + payload.day + ' saved to Sheet!', 'success');
         } catch (err) {
+          state.workoutSlotIdx = null;
+          applyOptimisticWorkoutFinish(payload.day);
           queuePayload(payload);
-          showBanner('Offline: workout queued to sync (' + err.message + ').', 'warn');
+          showBanner('Saved locally & queued to sync (' + err.message + ').', 'warn');
         } finally {
           el.finishWorkoutBtn.disabled = false;
+          if (el.toggleDayDoneBtn) el.toggleDayDoneBtn.disabled = false;
           el.finishWorkoutBtn.textContent = 'Finish Workout & Sync';
         }
-      });
+      }
+
+      async function undoWorkoutDay(slotIdx) {
+        const payload = { action: 'undo_workout_day', slotIndex: slotIdx };
+        if (!state.apiUrl) {
+          applyOptimisticWorkoutUndo(slotIdx);
+          state.workoutSlotIdx = null;
+          initWorkoutState();
+          renderWorkoutView();
+          showBanner('Demo workout slot unmarked.', 'info');
+          return;
+        }
+        if (!navigator.onLine) {
+          applyOptimisticWorkoutUndo(slotIdx);
+          state.workoutSlotIdx = null;
+          queuePayload(payload);
+          initWorkoutState();
+          renderWorkoutView();
+          showBanner('Offline: slot unmarked locally — will sync when online.', 'warn');
+          return;
+        }
+        if (el.toggleDayDoneBtn) el.toggleDayDoneBtn.disabled = true;
+        try {
+          const res = await postToAppsScript(payload);
+          if (!res.ok) throw new Error(res.error || 'Undo failed');
+          state.workoutSlotIdx = null;
+          if (res.workout) {
+            state.data.workout = res.workout;
+            writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
+          } else {
+            applyOptimisticWorkoutUndo(slotIdx);
+          }
+          initWorkoutState();
+          renderWorkoutView();
+          saveUiState();
+          showBanner('Removed logged workout slot from this week.', 'info');
+        } catch (err) {
+          applyOptimisticWorkoutUndo(slotIdx);
+          state.workoutSlotIdx = null;
+          queuePayload(payload);
+          initWorkoutState();
+          renderWorkoutView();
+          showBanner('Unmarked locally & queued to sync (' + err.message + ').', 'warn');
+        } finally {
+          if (el.toggleDayDoneBtn) el.toggleDayDoneBtn.disabled = false;
+        }
+      }
+
+      el.finishWorkoutBtn.addEventListener('click', completeWorkoutSession);
+      if (el.toggleDayDoneBtn) {
+        el.toggleDayDoneBtn.addEventListener('click', function () {
+          const w = (state.data && state.data.workout) || {};
+          const doneList = Array.isArray(w.weekSessions) ? w.weekSessions : [];
+          if (typeof state.workoutSlotIdx === 'number' && state.workoutSlotIdx >= 0 && state.workoutSlotIdx < doneList.length) {
+            undoWorkoutDay(state.workoutSlotIdx);
+          } else {
+            completeWorkoutSession();
+          }
+        });
+      }
       el.tabCoreBtn.addEventListener('click', function () { setMode('core'); });
       el.tabProjectBtn.addEventListener('click', function () { setMode('project'); });
       el.tabPrimerBtn.addEventListener('click', function () { setMode('primer'); });
