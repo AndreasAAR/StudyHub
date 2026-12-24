@@ -945,7 +945,11 @@ function updateStreakGoals_(ss, opts) {
           next = current + 1;
         }
         if (isDaysDoneSchema) {
-          sheet.getRange(i + 1, colDaysDone + 1).setValue(next);
+          const daysCell = sheet.getRange(i + 1, colDaysDone + 1);
+          const hasFormula = typeof daysCell.getFormula === 'function' && Boolean(daysCell.getFormula());
+          if (!hasFormula) {
+            daysCell.setValue(next);
+          }
           if (colLongest >= 0) {
             const prevLong = Number(rows[i][colLongest]) || 0;
             if (next > prevLong) sheet.getRange(i + 1, colLongest + 1).setValue(next);
@@ -962,15 +966,21 @@ function updateStreakGoals_(ss, opts) {
         const current = (typeof rows[i][colDaysDone] === 'number' && isFinite(rows[i][colDaysDone]))
           ? Math.floor(rows[i][colDaysDone])
           : parseStreakNum_(rows[i]);
+        const daysCell = sheet.getRange(i + 1, colDaysDone + 1);
+        const hasFormula = typeof daysCell.getFormula === 'function' && Boolean(daysCell.getFormula());
         if (opts.duolingoDone && prevDate !== opts.todayIso) {
           const next = current + 1;
-          sheet.getRange(i + 1, colDaysDone + 1).setValue(next);
+          if (!hasFormula) {
+            daysCell.setValue(next);
+          }
           if (colLongest >= 0 && next > (Number(rows[i][colLongest]) || 0)) {
             sheet.getRange(i + 1, colLongest + 1).setValue(next);
           }
           props.setProperty('DUOLINGO_LAST_DATE', opts.todayIso);
         } else if (!opts.duolingoDone && prevDate === opts.todayIso) {
-          sheet.getRange(i + 1, colDaysDone + 1).setValue(Math.max(0, current - 1));
+          if (!hasFormula) {
+            daysCell.setValue(Math.max(0, current - 1));
+          }
           props.setProperty('DUOLINGO_LAST_DATE', '');
         }
       } else {
