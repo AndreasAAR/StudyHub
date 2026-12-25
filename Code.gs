@@ -51,6 +51,22 @@ function doGet(e) {
 
     const progressPct = computeArcProgressPct_(activeArc, gemini, sprint);
     const notebookUrl = resolveNotebookUrl_(gemini.Pillar_Notebook_URLs, activeArc, sprint.currentLesson, gemini.Active_Book_Pipeline);
+    if (sprint.currentLesson && !sprint.currentLesson.notebookUrl) {
+      sprint.currentLesson.notebookUrl = notebookUrl;
+    }
+    if (Array.isArray(sprint.pendingLessons)) {
+      sprint.pendingLessons.forEach(function (item) {
+        if (!item.notebookUrl) {
+          item.notebookUrl = resolveNotebookUrl_(gemini.Pillar_Notebook_URLs, activeArc, item, gemini.Active_Book_Pipeline);
+        } else {
+          item.notebookUrl = normalizeNotebookUrl_(item.notebookUrl);
+        }
+      });
+    }
+    const missedNotebookUrl = resolveMissedBankNotebookUrl_(sprint.missedBankItems, gemini, activeArc, notebookUrl);
+    const missedBrief = buildMissedBankBrief_(activeArc, sprint.missedBankItems, sprint.missedBankQuestions, missedNotebookUrl);
+    const missedSyncState = readMissedBankSyncState_(gemini, missedBrief.fingerprint);
+    const studioCheckoffs = readStudioCheckoffs_();
     const shortPrimers = readShortPrimers_(ss, gemini);
     const managedCourses = readManagedCourses_(ss);
     const workout = readWorkoutState_(ss);
@@ -71,14 +87,20 @@ function doGet(e) {
         count: sprint.missedBankCount,
         items: sprint.missedBankItems,
         questions: sprint.missedBankQuestions,
+        notebookUrl: missedNotebookUrl,
+        briefMarkdown: missedBrief.markdown,
+        fingerprint: missedBrief.fingerprint,
+        syncStatus: missedSyncState.status,
+        syncedAt: missedSyncState.syncedAt,
       },
+      studioCheckoffs: studioCheckoffs,
       stickingPoints: {
         count: sprint.stickingPointCount,
         items: sprint.stickingPointItems,
       },
       notebookUrl: notebookUrl,
-      primerNotebookUrl: (shortPrimers.lesson && shortPrimers.lesson.notebookUrl) || resolveUrlByKey_(firstValidUrlSource_([gemini.Primer_Notebook_URL, gemini.Pillar_Notebook_URLs]), ['primer', 'primers', 'short_primers'], notebookUrl),
-      newsNotebookUrl: resolveUrlByKey_(firstValidUrlSource_([gemini.News_Notebook_URL, gemini.News_Rollup_Notebook_URL, gemini.Pillar_Notebook_URLs]), ['news', 'tech_news', 'news_pulse', 'rollup'], notebookUrl),
+      primerNotebookUrl: normalizeNotebookUrl_((shortPrimers.lesson && shortPrimers.lesson.notebookUrl) || resolveUrlByKey_(firstValidUrlSource_([gemini.Primer_Notebook_URL, gemini.Pillar_Notebook_URLs]), ['primer', 'primers', 'short_primers'], notebookUrl)),
+      newsNotebookUrl: normalizeNotebookUrl_(resolveUrlByKey_(firstValidUrlSource_([gemini.News_Notebook_URL, gemini.News_Rollup_Notebook_URL, gemini.Pillar_Notebook_URLs]), ['news', 'tech_news', 'news_pulse', 'rollup'], notebookUrl)),
       mediaSlot: resolveMediaSlot_(gemini),
       mediaRecommendations: parseMediaList_(gemini.Study_Media_Recommendations || gemini.Cadence_O_Reilly_Media),
       managedCourses: managedCourses,
@@ -191,9 +213,49 @@ function dispatchPost_(ss, payload, now, todayIso) {
     return { ok: true, workout: workout, savedAt: now.toISOString() };
   }
 
+  if (payload.action === 'update_workout_session') {
+    const workout = updateWorkoutSession_(ss, payload, now);
+    return { ok: true, workout: workout, savedAt: now.toISOString() };
+  }
+
+  if (payload.action === 'set_week_pattern') {
+    const workout = setWorkoutWeekPattern_(ss, payload, now);
+    return { ok: true, workout: workout, savedAt: now.toISOString() };
+  }
+
   if (payload.action === 'undo_workout_day') {
     const workout = undoWorkoutSession_(ss, payload, now);
     return { ok: true, workout: workout, savedAt: now.toISOString() };
+  }
+
+  if (payload.action === 'save_studio_checkoffs') {
+    const checkoffs = saveStudioCheckoffs_(payload, now);
+    return { ok: true, studioCheckoffs: checkoffs, savedAt: now.toISOString() };
+  }
+
+  if (payload.action === 'queue_missed_bank_push') {
+    const gemini = readGeminiStandardStudy_(ss);
+    const activeArc = normalizeActiveArc_(gemini.Active_Study_Arc);
+    const sprintNow = readSprintLessons_(ss, activeArc);
+    const nbUrl = resolveNotebookUrl_(gemini.Pillar_Notebook_URLs, activeArc, sprintNow.currentLesson, gemini.Active_Book_Pipeline);
+    const missedNb = resolveMissedBankNotebookUrl_(sprintNow.missedBankItems, gemini, activeArc, nbUrl);
+    const brief = buildMissedBankBrief_(activeArc, sprintNow.missedBankItems, sprintNow.missedBankQuestions, missedNb);
+    const status = payload.markSynced ? 'SYNCED' : 'PENDING_PUSH';
+    writeMissedBankQueueRow_(ss, {
+      todayIso: todayIso,
+      nowIso: now.toISOString(),
+      status: status,
+      openCount: sprintNow.missedBankCount,
+      fingerprint: brief.fingerprint,
+      targetNotebookUrl: missedNb,
+      compiledSourceText: brief.markdown,
+    });
+    return {
+      ok: true,
+      missedBankSyncStatus: status,
+      missedBankNotebookUrl: missedNb,
+      savedAt: now.toISOString(),
+    };
   }
 
   if (payload.action === 'toggle_sick_pause') {
@@ -242,6 +304,24 @@ function dispatchPost_(ss, payload, now, todayIso) {
   });
 
   const sprintAfter = readSprintLessons_(ss);
+  if (logResult.missedAdded > 0 || (payload.mode === 'missed_drill' && logResult.resolvedCount > 0)) {
+    try {
+      const geminiAfter = readGeminiStandardStudy_(ss);
+      const activeArcAfter = normalizeActiveArc_(geminiAfter.Active_Study_Arc);
+      const nbAfter = resolveNotebookUrl_(geminiAfter.Pillar_Notebook_URLs, activeArcAfter, sprintAfter.currentLesson, geminiAfter.Active_Book_Pipeline);
+      const missedNbAfter = resolveMissedBankNotebookUrl_(sprintAfter.missedBankItems, geminiAfter, activeArcAfter, nbAfter);
+      const briefAfter = buildMissedBankBrief_(activeArcAfter, sprintAfter.missedBankItems, sprintAfter.missedBankQuestions, missedNbAfter);
+      writeMissedBankQueueRow_(ss, {
+        todayIso: todayIso,
+        nowIso: now.toISOString(),
+        status: sprintAfter.missedBankCount > 0 ? 'PENDING_PUSH' : 'SYNCED',
+        openCount: sprintAfter.missedBankCount,
+        fingerprint: briefAfter.fingerprint,
+        targetNotebookUrl: missedNbAfter,
+        compiledSourceText: briefAfter.markdown,
+      });
+    } catch (_) {}
+  }
 
   return {
     ok: true,
@@ -1064,52 +1144,226 @@ function computeArcProgressPct_(activeArc, gemini, sprint) {
   return m ? Number(m[1]) : 0;
 }
 
+function normalizeNotebookUrl_(url) {
+  const s = String(url || '').trim();
+  if (!s) return 'https://notebooklm.google.com/';
+  return s.replace(/^https?:\/\/notebook\.google\.com\/notebook\//i, 'https://notebooklm.google.com/notebook/');
+}
+
 function resolveNotebookUrl_(rawUrls, activeArc, currentLesson, bookPipelineRaw) {
   const fallback = 'https://notebooklm.google.com/';
   if (currentLesson && currentLesson.notebookUrl && currentLesson.notebookUrl.indexOf('http') === 0) {
-    return currentLesson.notebookUrl;
+    return normalizeNotebookUrl_(currentLesson.notebookUrl);
   }
   const code = currentLesson && currentLesson.code ? String(currentLesson.code) : '';
-  const isBookLesson = /^\[B[-_]/i.test(code) || (!/^\[P\d/i.test(code) && /book/i.test(String(activeArc || '')));
+  const title = currentLesson && currentLesson.title ? String(currentLesson.title) : '';
+  const combined = (code + ' ' + title).toLowerCase();
+
+  let inferredPillar = '';
+  if (/^\[p1[-_]|software eng|\(se\)|security|zero-trust|vpc|distributed api/i.test(combined)) inferredPillar = 'pillar 1';
+  else if (/^\[p2[-_]|^\[dlai|agentic|\(as\)|mcp|llm/i.test(combined)) inferredPillar = 'pillar 2';
+  else if (/^\[p3[-_]|data eng|\(de\)|iceberg|lakehouse|trino/i.test(combined)) inferredPillar = 'pillar 3';
+
+  const isBookLesson = /^\[b[-_]|^book\b/i.test(code) || (!inferredPillar && /book/i.test(String(activeArc || '')));
   if (isBookLesson && bookPipelineRaw) {
     const bookUrlM = String(bookPipelineRaw).match(/NotebookLM:\s*(https?:\/\/[^\s,;"'|]+)/i);
-    if (bookUrlM) return bookUrlM[1];
+    if (bookUrlM) return normalizeNotebookUrl_(bookUrlM[1]);
   }
   if (!rawUrls) return fallback;
   const s = String(rawUrls).trim();
-  if (s.indexOf('http') === 0) return s.split(/\s+/)[0];
+  if (s.indexOf('http') === 0) return normalizeNotebookUrl_(s.split(/\s+/)[0]);
 
   const prefixMatch = code.match(/^\[([A-Za-z0-9]+)/);
   const prefix = prefixMatch ? prefixMatch[1] : '';
 
   try {
     const map = JSON.parse(s);
-    if (code && map[code]) return map[code];
-    if (prefix && map[prefix]) return map[prefix];
-    if (activeArc && map[activeArc]) return map[activeArc];
-    if (/book/i.test(String(activeArc || '')) && (map.Book || map.book)) return map.Book || map.book;
+    if (code && map[code]) return normalizeNotebookUrl_(map[code]);
+    if (prefix && map[prefix]) return normalizeNotebookUrl_(map[prefix]);
+    if (activeArc && map[activeArc]) return normalizeNotebookUrl_(map[activeArc]);
+    if (/book/i.test(String(activeArc || '')) && (map.Book || map.book)) return normalizeNotebookUrl_(map.Book || map.book);
     const keys = Object.keys(map);
     for (let i = 0; i < keys.length; i++) {
-      if (String(map[keys[i]] || '').indexOf('http') === 0) return map[keys[i]];
+      if (String(map[keys[i]] || '').indexOf('http') === 0) return normalizeNotebookUrl_(map[keys[i]]);
     }
   } catch (_) {
     // Plain-text fallback: e.g. "P1: https://notebooklm.google.com/... | Book: https://..."
     const segments = s.split(/[\r\n|;]+/);
-    const pillarMap = prefix.match(/^P(\d+)$/i) ? ('pillar ' + prefix.slice(1)) : '';
+    const pillarMap = inferredPillar || (prefix.match(/^P(\d+)$/i) ? ('pillar ' + prefix.slice(1)) : '');
     const needles = [code, prefix, pillarMap, activeArc, /book/i.test(String(activeArc || '')) ? 'book' : ''].filter(Boolean);
     for (let n = 0; n < needles.length; n++) {
       const needle = needles[n].toLowerCase();
       for (let i = 0; i < segments.length; i++) {
         if (segments[i].toLowerCase().indexOf(needle) !== -1) {
           const urlM = segments[i].match(/https?:\/\/[^\s,;"']+/);
-          if (urlM) return urlM[0];
+          if (urlM) return normalizeNotebookUrl_(urlM[0]);
         }
       }
     }
     const anyUrl = s.match(/https?:\/\/[^\s,;"']+/);
-    if (anyUrl) return anyUrl[0];
+    if (anyUrl) return normalizeNotebookUrl_(anyUrl[0]);
   }
   return fallback;
+}
+
+function resolveMissedBankNotebookUrl_(missedItems, gemini, activeArc, fallbackUrl) {
+  const items = Array.isArray(missedItems) ? missedItems : [];
+  if (items.length > 0) {
+    const prefixes = {};
+    items.forEach(function (it) {
+      const m = String(it.code || '').match(/^MISSED_BANK:(\[[^\]]+\])/i);
+      if (m) prefixes[m[1]] = true;
+    });
+    const unique = Object.keys(prefixes);
+    if (unique.length === 1) {
+      return resolveNotebookUrl_(gemini.Pillar_Notebook_URLs, activeArc, { code: unique[0], title: '' }, gemini.Active_Book_Pipeline);
+    }
+  }
+  return normalizeNotebookUrl_(fallbackUrl);
+}
+
+function buildMissedBankBrief_(activeArc, items, questions, targetNotebookUrl) {
+  const list = Array.isArray(items) ? items : [];
+  const qList = Array.isArray(questions) ? questions : [];
+  const qByRow = {};
+  qList.forEach(function (q) {
+    if (q && q._missedRowIndex) qByRow[q._missedRowIndex] = q;
+  });
+  const codes = list.map(function (it) { return String(it.code || ''); }).sort();
+  const fingerprint = list.length + ':' + codes.join('|');
+  if (!list.length) {
+    return { fingerprint: '0:', markdown: '' };
+  }
+  const lines = [
+    '# TITLE: [Weak-Spots] Missed Bank Synthesis — ' + (activeArc || 'Study') + ' (' + list.length + ' items)',
+    '',
+    'Target NotebookLM: ' + (targetNotebookUrl || 'https://notebooklm.google.com/'),
+    'Goal: Explain each weak spot clearly from first principles, contrast the trap/distractor I fell for, and make it ideal for NotebookLM Audio Overview, Video, and Comic generation.',
+    '',
+  ];
+  list.forEach(function (it, idx) {
+    const q = qByRow[it.rowIndex] || null;
+    lines.push('## ' + (idx + 1) + '. ' + (it.code || ('Item ' + (idx + 1))) + (q && q.topic ? (' — ' + q.topic) : ''));
+    lines.push('- **Question:** ' + ((q && q.prompt) || it.prompt || it.code));
+    if (q && Array.isArray(q.options) && Array.isArray(q.correct_ids)) {
+      const correctTexts = q.options
+        .filter(function (o) { return q.correct_ids.indexOf(o.id) !== -1; })
+        .map(function (o) { return o.text; });
+      if (correctTexts.length) lines.push('- **Correct Answer:** ' + correctTexts.join(' ; '));
+    }
+    if (q && q.rubric) lines.push('- **Reference Rubric:** ' + q.rubric);
+    if (q && q.explanation) lines.push('- **Why:** ' + q.explanation);
+    if (it.feedback) lines.push('- **My Miss Log:** ' + it.feedback);
+    lines.push('');
+  });
+  return {
+    fingerprint: fingerprint,
+    markdown: lines.join('\n'),
+  };
+}
+
+function readMissedBankSyncState_(gemini, currentFingerprint) {
+  const props = PropertiesService.getScriptProperties();
+  let stateObj = null;
+  if (gemini && gemini.Missed_Bank_NotebookLM_Queue) {
+    try {
+      stateObj = JSON.parse(String(gemini.Missed_Bank_NotebookLM_Queue));
+    } catch (_) {}
+  }
+  if (!stateObj) {
+    try {
+      const rawProp = props.getProperty('MISSED_BANK_SYNC_STATE');
+      if (rawProp) stateObj = JSON.parse(rawProp);
+    } catch (_) {}
+  }
+  if (!stateObj || typeof stateObj !== 'object') {
+    return { status: currentFingerprint === '0:' ? 'SYNCED' : 'PENDING_PUSH', syncedAt: '' };
+  }
+  if (stateObj.status === 'SYNCED' && stateObj.fingerprint === currentFingerprint) {
+    return { status: 'SYNCED', syncedAt: String(stateObj.syncedAt || stateObj.updatedAt || '') };
+  }
+  return {
+    status: currentFingerprint === '0:' ? 'SYNCED' : (stateObj.status === 'SYNCED' ? 'STALE' : 'PENDING_PUSH'),
+    syncedAt: String(stateObj.syncedAt || ''),
+  };
+}
+
+function writeMissedBankQueueRow_(ss, info) {
+  const props = PropertiesService.getScriptProperties();
+  const payloadObj = {
+    status: info.status,
+    openCount: info.openCount,
+    fingerprint: info.fingerprint,
+    targetNotebookUrl: info.targetNotebookUrl,
+    updatedAt: info.nowIso,
+    syncedAt: info.status === 'SYNCED' ? info.nowIso : '',
+    compiledSourceText: info.compiledSourceText,
+  };
+  props.setProperty('MISSED_BANK_SYNC_STATE', JSON.stringify({
+    status: payloadObj.status,
+    fingerprint: payloadObj.fingerprint,
+    syncedAt: payloadObj.syncedAt,
+    updatedAt: payloadObj.updatedAt,
+  }));
+
+  const sheet = getAllowedSheet_(ss, ALLOWED_TABS.GEMINI_UPDATED_DATA);
+  if (!sheet) return;
+  const rows = sheet.getDataRange().getValues();
+  if (!rows.length) return;
+  const headers = rows[0];
+  const colName = findExactCol_(headers, ['name', 'key']);
+  const colComments = findExactCol_(headers, ['comments', 'value']);
+  const isTabular = colName > 0 && colComments >= 0;
+  const jsonStr = JSON.stringify(payloadObj);
+
+  if (isTabular) {
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][colName] || '').trim() === 'Missed_Bank_NotebookLM_Queue') {
+        sheet.getRange(i + 1, 1).setValue(info.todayIso);
+        sheet.getRange(i + 1, colComments + 1).setValue('[Owner: Standard_Study] ' + jsonStr);
+        return;
+      }
+    }
+    const newRow = new Array(Math.max(headers.length, 5)).fill('');
+    newRow[0] = info.todayIso;
+    newRow[colName] = 'Missed_Bank_NotebookLM_Queue';
+    if (headers.length > 2) newRow[2] = 'NotebookLM_Sync_Queue';
+    newRow[colComments] = '[Owner: Standard_Study] ' + jsonStr;
+    if (headers.length > 4) newRow[4] = 'On-Change';
+    sheet.appendRow(newRow);
+  } else {
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0] || '').trim() === 'Missed_Bank_NotebookLM_Queue') {
+        sheet.getRange(i + 1, 2).setValue(jsonStr);
+        return;
+      }
+    }
+    sheet.appendRow(['Missed_Bank_NotebookLM_Queue', jsonStr, '[Owner: Standard_Study]']);
+  }
+}
+
+function readStudioCheckoffs_() {
+  const props = PropertiesService.getScriptProperties();
+  try {
+    const parsed = JSON.parse(props.getProperty('STUDIO_CHECKOFFS') || '{}');
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+  } catch (_) {}
+  return {};
+}
+
+function saveStudioCheckoffs_(payload, now) {
+  const props = PropertiesService.getScriptProperties();
+  const map = readStudioCheckoffs_();
+  const scope = String((payload && payload.scope) || 'missed_bank').trim() || 'missed_bank';
+  map[scope] = {
+    comic: Boolean(payload && payload.comic),
+    slides: Boolean(payload && payload.slides),
+    video: Boolean(payload && payload.video),
+    weakAudio: Boolean(payload && payload.weakAudio),
+    updatedAt: now.toISOString(),
+  };
+  props.setProperty('STUDIO_CHECKOFFS', JSON.stringify(map));
+  return map;
 }
 
 function resolveUrlByKey_(rawUrls, keys, fallback) {
@@ -1399,12 +1653,47 @@ function setupStudyHubTabs() {
 /* Workout Mode (ABA / BAB 3x/week + Freezes + Sick Pause)                    */
 /* -------------------------------------------------------------------------- */
 
+function readWeekPatterns_(props) {
+  try {
+    const parsed = JSON.parse(props.getProperty('WORKOUT_WEEK_PATTERNS') || '{}');
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+  } catch (_) {}
+  return {};
+}
+
+function patternForWeekKey_(weekKey, overrides) {
+  const custom = overrides && overrides[weekKey];
+  if (custom === 'ABA') return ['A', 'B', 'A'];
+  if (custom === 'BAB') return ['B', 'A', 'B'];
+  const m = String(weekKey || '').match(/W(\d+)$/);
+  const weekNum = m ? Number(m[1]) : 1;
+  return (weekNum % 2) === 1 ? ['A', 'B', 'A'] : ['B', 'A', 'B'];
+}
+
+function weekKeyDateRange_(weekKey) {
+  const m = String(weekKey || '').match(/^(\d{4})-W(\d{2})$/);
+  if (!m) return '';
+  const year = Number(m[1]);
+  const week = Number(m[2]);
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const jan4Dow = jan4.getUTCDay() || 7;
+  const mon = new Date(jan4.getTime() + ((week - 1) * 7 - (jan4Dow - 1)) * 86400000);
+  const sun = new Date(mon.getTime() + 6 * 86400000);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const m1 = months[mon.getUTCMonth()];
+  const m2 = months[sun.getUTCMonth()];
+  return m1 === m2
+    ? (m1 + ' ' + mon.getUTCDate() + '–' + sun.getUTCDate())
+    : (m1 + ' ' + mon.getUTCDate() + ' – ' + m2 + ' ' + sun.getUTCDate());
+}
+
 function readWorkoutState_(ss) {
   const props = PropertiesService.getScriptProperties();
   const tz = Session.getScriptTimeZone();
   const now = new Date();
   const todayIso = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
   const thisWeek = currentWeekKey_(now);
+  const weekPatterns = readWeekPatterns_(props);
 
   const pausedUntil = props.getProperty('WORKOUT_PAUSED_UNTIL') || '';
   const isPaused = Boolean(pausedUntil && pausedUntil >= todayIso);
@@ -1450,6 +1739,8 @@ function readWorkoutState_(ss) {
   let sessionsThisWeek = 0;
   const weekSessions = [];
   const weekSessionDates = [];
+  const weekSessionLogs = [];
+  const sessionsByWeek = {};
   const logSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_LOG);
   if (logSheet) {
     const rows = logSheet.getDataRange().getValues();
@@ -1461,12 +1752,32 @@ function readWorkoutState_(ss) {
         const dt = isDate_(ts) ? ts : new Date(String(ts));
         if (isFinite(dt.getTime())) {
           const dtIso = Utilities.formatDate(dt, tz, 'yyyy-MM-dd');
+          const rowWeek = currentWeekKey_(dt);
           if (!lastDate || dtIso > lastDate) lastDate = dtIso;
-          if (currentWeekKey_(dt) === thisWeek) {
-            sessionsThisWeek++;
-            if (dStr === 'A' || dStr === 'B') {
+          if (dStr === 'A' || dStr === 'B') {
+            let parsedEx = [];
+            try {
+              const rawEx = rows[i][2];
+              if (rawEx) {
+                const p = JSON.parse(String(rawEx));
+                if (Array.isArray(p)) parsedEx = p;
+              }
+            } catch (_) {}
+            const sessionEntry = {
+              rowIndex: i + 1,
+              day: dStr,
+              date: dtIso,
+              timestamp: isDate_(ts) ? ts.toISOString() : String(ts),
+              exercises: parsedEx,
+              notes: String(rows[i][3] || ''),
+            };
+            if (!sessionsByWeek[rowWeek]) sessionsByWeek[rowWeek] = [];
+            sessionsByWeek[rowWeek].push(sessionEntry);
+            if (rowWeek === thisWeek) {
+              sessionsThisWeek++;
               weekSessions.push(dStr);
               weekSessionDates.push(dtIso);
+              weekSessionLogs.push(sessionEntry);
             }
           }
         }
@@ -1503,18 +1814,40 @@ function readWorkoutState_(ss) {
   const weekNumMatch = thisWeek.match(/W(\d+)$/);
   const weekNum = weekNumMatch ? Number(weekNumMatch[1]) : 1;
   const isOddWeek = (weekNum % 2) === 1;
-  const weekPattern = isOddWeek ? ['A', 'B', 'A'] : ['B', 'A', 'B'];
+  const weekPattern = patternForWeekKey_(thisWeek, weekPatterns);
+  const weekPatternMode = weekPattern.join('');
   const autoNextDay = weekPattern[Math.min(sessionsThisWeek, 2)];
 
+  const allWeekKeys = Object.keys(sessionsByWeek);
+  if (allWeekKeys.indexOf(thisWeek) === -1) allWeekKeys.push(thisWeek);
+  allWeekKeys.sort();
+  const recentKeys = allWeekKeys.slice(-8);
+  const recentWeeks = recentKeys.map(function (wk) {
+    const pat = patternForWeekKey_(wk, weekPatterns);
+    return {
+      weekKey: wk,
+      dateRange: weekKeyDateRange_(wk),
+      isCurrentWeek: wk === thisWeek,
+      pattern: pat,
+      patternMode: pat.join(''),
+      sessions: sessionsByWeek[wk] || [],
+    };
+  });
+
   return {
+    currentWeekKey: thisWeek,
+    currentWeekRange: weekKeyDateRange_(thisWeek),
     nextDay: autoNextDay,
     weekPattern: weekPattern,
+    weekPatternMode: weekPatternMode,
     isOddWeek: isOddWeek,
     lastDay: lastDay,
     lastDate: lastDate,
     sessionsThisWeek: sessionsThisWeek,
     weekSessions: weekSessions,
     weekSessionDates: weekSessionDates,
+    weekSessionLogs: weekSessionLogs,
+    recentWeeks: recentWeeks,
     weeklyGoal: 3,
     streakFloor: 2,
     streak: streak,
@@ -1641,10 +1974,95 @@ function logWorkoutSession_(ss, payload, now, todayIso) {
   return readWorkoutState_(ss);
 }
 
+function updateWorkoutSession_(ss, payload, now) {
+  const logSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_LOG);
+  if (!logSheet) return readWorkoutState_(ss);
+
+  const day = String(payload.day || 'A').trim().toUpperCase() === 'B' ? 'B' : 'A';
+  const exercises = Array.isArray(payload.exercises) ? payload.exercises : [];
+  const targetWeek = String(payload.weekKey || currentWeekKey_(now)).trim();
+  const rows = logSheet.getDataRange().getValues();
+  let targetRow = Number(payload.logRowIndex) || 0;
+
+  if (targetRow < 2 || targetRow > rows.length) {
+    const weekRows = [];
+    for (let i = 1; i < rows.length; i++) {
+      const ts = rows[i][0];
+      const dStr = String(rows[i][1] || '').trim().toUpperCase();
+      if (!ts || (dStr !== 'A' && dStr !== 'B')) continue;
+      const dt = isDate_(ts) ? ts : new Date(String(ts));
+      if (isFinite(dt.getTime()) && currentWeekKey_(dt) === targetWeek) {
+        weekRows.push(i + 1);
+      }
+    }
+    const slotIdx = (payload && typeof payload.slotIndex === 'number' && payload.slotIndex >= 0 && payload.slotIndex < weekRows.length)
+      ? payload.slotIndex
+      : (weekRows.length - 1);
+    targetRow = slotIdx >= 0 ? weekRows[slotIdx] : 0;
+  }
+
+  if (targetRow >= 2 && targetRow <= rows.length) {
+    logSheet.getRange(targetRow, 2).setValue(day);
+    logSheet.getRange(targetRow, 3).setValue(JSON.stringify(exercises));
+    if (payload.notes !== undefined) {
+      logSheet.getRange(targetRow, 4).setValue(String(payload.notes || ''));
+    }
+
+    // If editing a session from the current week, also sync updated reps/weights to Workout_Plan
+    if (targetWeek === currentWeekKey_(now)) {
+      const planSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_PLAN);
+      const planRows = planSheet ? planSheet.getDataRange().getValues() : [];
+      exercises.forEach(function (ex) {
+        let rowIdx = Number(ex.rowIndex) || 0;
+        const exName = String(ex.exercise || '').trim();
+        const newWeight = Number(ex.weightKg) || 0;
+        const newReps = Number(ex.reps) || 0;
+        if (planSheet && planRows.length >= 2) {
+          const matchesHint = rowIdx >= 2 && rowIdx <= planRows.length &&
+            String(planRows[rowIdx - 1][0] || '').trim().toUpperCase() === day &&
+            (!exName || String(planRows[rowIdx - 1][2] || '').trim().toLowerCase() === exName.toLowerCase());
+          if (!matchesHint && exName) {
+            rowIdx = 0;
+            for (let r = 1; r < planRows.length; r++) {
+              if (String(planRows[r][0] || '').trim().toUpperCase() === day &&
+                  String(planRows[r][2] || '').trim().toLowerCase() === exName.toLowerCase()) {
+                rowIdx = r + 1;
+                break;
+              }
+            }
+          }
+          if (rowIdx >= 2) {
+            planSheet.getRange(rowIdx, 5).setValue(newReps);
+            planSheet.getRange(rowIdx, 6).setValue(newWeight);
+          }
+        }
+      });
+    }
+  }
+
+  return readWorkoutState_(ss);
+}
+
+function setWorkoutWeekPattern_(ss, payload, now) {
+  const props = PropertiesService.getScriptProperties();
+  const weekKey = String((payload && payload.weekKey) || currentWeekKey_(now)).trim();
+  const mode = String((payload && payload.pattern) || '').trim().toUpperCase();
+  if (mode === 'ABA' || mode === 'BAB') {
+    const map = readWeekPatterns_(props);
+    map[weekKey] = mode;
+    const keys = Object.keys(map).sort();
+    while (keys.length > 12) {
+      delete map[keys.shift()];
+    }
+    props.setProperty('WORKOUT_WEEK_PATTERNS', JSON.stringify(map));
+  }
+  return readWorkoutState_(ss);
+}
+
 function undoWorkoutSession_(ss, payload, now) {
   const logSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_LOG);
   if (!logSheet) return readWorkoutState_(ss);
-  const thisWeek = currentWeekKey_(now);
+  const targetWeek = String((payload && payload.weekKey) || currentWeekKey_(now)).trim();
   const rows = logSheet.getDataRange().getValues();
   const weekRowIndices = [];
   for (let i = 1; i < rows.length; i++) {
@@ -1652,7 +2070,7 @@ function undoWorkoutSession_(ss, payload, now) {
     const dStr = String(rows[i][1] || '').trim().toUpperCase();
     if (!ts || (dStr !== 'A' && dStr !== 'B')) continue;
     const dt = isDate_(ts) ? ts : new Date(String(ts));
-    if (isFinite(dt.getTime()) && currentWeekKey_(dt) === thisWeek) {
+    if (isFinite(dt.getTime()) && currentWeekKey_(dt) === targetWeek) {
       weekRowIndices.push(i + 1);
     }
   }

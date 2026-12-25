@@ -803,8 +803,8 @@ test('real sheet schemas: tabular Gemini_Updated_Data, Sprint & Day fallback, HS
   assert.equal(res.ok, true);
   assert.equal(res.activeArc, 'Book_Read_Arc');
   assert.equal(res.activeBookPipeline, 'AI Engineering (Chip Huyen) · Ch. 7');
-  assert.equal(res.notebookUrl, 'https://notebook.google.com/notebook/book-live');
-  assert.equal(res.newsNotebookUrl, 'https://notebook.google.com/notebook/news-live');
+  assert.equal(res.notebookUrl, 'https://notebooklm.google.com/notebook/book-live');
+  assert.equal(res.newsNotebookUrl, 'https://notebooklm.google.com/notebook/news-live');
   assert.equal(res.mediaSlot, '[M-2/3]');
   assert.equal(res.newsDigest.length, 1);
   assert.equal(res.newsDigest[0].code, '[N-D.1]');
@@ -894,4 +894,152 @@ test('finish_workout auto-creates missing Workout_Log & Workout_History and undo
   assert.equal(undoRes.ok, true);
   assert.deepEqual(undoRes.workout.weekSessions, []);
   assert.equal(undoRes.workout.sessionsThisWeek, 0);
+});
+
+test('workout preserves past week sessions in recentWeeks, rolls over fresh current week, supports ABA/BAB toggle & in-place edit', () => {
+  const sheets = defaultSheets();
+  sheets.Workout_Plan = createMockSheet([
+    ['Day', 'Order', 'Exercise', 'Sets', 'Reps', 'Weight_kg', 'Step_kg', 'Notes'],
+    ['A', 1, 'Squat', 3, 10, 80, 1, '8-16'],
+    ['B', 1, 'Bent row', 3, 12, 60, 1, '8-16'],
+  ]);
+  const pastExercises = [{ rowIndex: 2, day: 'A', exercise: 'Squat', sets: 3, reps: 10, weightKg: 80, done: true, setChecks: [true, true, true] }];
+  sheets.Workout_Log = createMockSheet([
+    ['Timestamp', 'Day', 'Exercises_JSON', 'Notes'],
+    ['2026-12-10T10:00:00Z', 'A', JSON.stringify(pastExercises), 'Last week'],
+  ]);
+  sheets.Workout_History = createMockSheet([['Timestamp', 'Week', 'Day', 'Exercise', 'Sets_Done', 'Reps', 'Weight_kg', 'Delta_kg']]);
+
+  const props = { STUDYHUB_TOKEN: 'secret-test-token' };
+  const ctx = loadCodeGs(sheets, props);
+  // Real ISO date formatting per Date so 2026-12-10 (W50) vs 2026-12-17 (W51) separate cleanly
+  ctx.Utilities.formatDate = (d) => {
+    const dt = d instanceof Date ? d : new Date(d);
+    const y = dt.getUTCFullYear();
+    const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(dt.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+  // Pin "now" via a clean current-week Date in mock: log a session on today's date after checking rollover
+  const get1 = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(get1.ok, true);
+  assert.equal(get1.workout.sessionsThisWeek, 0);
+  assert.equal(get1.workout.recentWeeks.length, 2);
+  assert.equal(get1.workout.recentWeeks[0].weekKey, '2026-W50');
+  assert.equal(get1.workout.recentWeeks[0].isCurrentWeek, false);
+  assert.equal(get1.workout.recentWeeks[0].sessions.length, 1);
+  assert.equal(get1.workout.recentWeeks[0].sessions[0].exercises[0].done, true);
+  assert.equal(get1.workout.recentWeeks[1].isCurrentWeek, true);
+  assert.equal(get1.workout.recentWeeks[1].sessions.length, 0);
+
+  // Override current week split to BAB
+  const curWk = get1.workout.currentWeekKey;
+  const patRes = JSON.parse(
+    ctx.doPost({
+      postData: { contents: JSON.stringify({ token: 'secret-test-token', action: 'set_week_pattern', weekKey: curWk, pattern: 'BAB' }) },
+    }).getContent()
+  );
+  assert.equal(patRes.ok, true);
+  assert.deepEqual(patRes.workout.weekPattern, ['B', 'A', 'B']);
+  assert.equal(patRes.workout.weekPatternMode, 'BAB');
+
+  // Finish a session in current week, then unlock & edit in-place without duplicating
+  const finRes = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          action: 'finish_workout',
+          day: 'B',
+          exercises: [{ rowIndex: 3, day: 'B', exercise: 'Bent row', sets: 3, reps: 12, weightKg: 60, done: true, setChecks: [true, true, true] }],
+        }),
+      },
+    }).getContent()
+  );
+  assert.equal(finRes.workout.weekSessionLogs.length, 1);
+  const logRow = finRes.workout.weekSessionLogs[0].rowIndex;
+
+  const editRes = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          action: 'update_workout_session',
+          weekKey: curWk,
+          slotIndex: 0,
+          logRowIndex: logRow,
+          day: 'B',
+          exercises: [{ rowIndex: 3, day: 'B', exercise: 'Bent row', sets: 3, reps: 13, weightKg: 62, done: true, setChecks: [true, true, true] }],
+        }),
+      },
+    }).getContent()
+  );
+  assert.equal(editRes.ok, true);
+  assert.equal(editRes.workout.weekSessionLogs.length, 1); // no duplicate row added
+  assert.equal(editRes.workout.weekSessionLogs[0].exercises[0].weightKg, 62);
+  assert.equal(sheets.Workout_Plan._rows[2][4], 13);
+  assert.equal(sheets.Workout_Plan._rows[2][5], 62);
+});
+
+test('missedBank compiles NotebookLM brief, queues Gemini push row, and persists studio checkoffs', () => {
+  const sheets = defaultSheets();
+  sheets.Gemini_Updated_Data = createMockSheet([
+    ['Date', 'Name', 'Type', 'Comments', 'Fixed_Days'],
+    ['2026-12-10', 'Active_Study_Arc', 'Focus_Arc_State', '[Owner: Standard_Study] Book_Read_Arc', 'Rotational'],
+    ['2026-12-09', 'Pillar_Notebook_URLs', 'Pillar_Notebook_Mapping', '[Owner: Standard_Study] Pillar 1: https://notebook.google.com/notebook/p1-id | Pillar 2: https://notebook.google.com/notebook/p2-id', 'Permanent'],
+  ]);
+  sheets.Sprint_Lessons_Log = createMockSheet([
+    ['Date Added', 'Sprint & Day', 'Topic', 'Lesson Theory', 'Quiz_Questions', 'Status', 'Attempts_And_Score', 'Success_Rate', 'Last_Attempt_Feedback_And_Next_Review', 'Study_Material', 'Lesson_Code'],
+    ['MISSED_BANK:[P1-D.1]:q2', 'Zero-Trust Principles', '', '', JSON.stringify({ id: 'q2', type: 'single_select', topic: 'Zero-Trust', prompt: 'Core principle?', options: [{ id: 'a', text: 'Verify explicitly' }], correct_ids: ['a'], explanation: 'Always verify.' }), 'Open', '', '', '2026-12-21 | Selected: ["b"]', '', ''],
+  ]);
+
+  const ctx = loadCodeGs(sheets, { STUDYHUB_TOKEN: 'secret-test-token' });
+  const get1 = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(get1.missedBank.count, 1);
+  assert.equal(get1.missedBank.notebookUrl, 'https://notebooklm.google.com/notebook/p1-id');
+  assert.match(get1.missedBank.briefMarkdown, /# TITLE: \[Weak-Spots\] Missed Bank Synthesis/);
+  assert.match(get1.missedBank.briefMarkdown, /Verify explicitly/);
+  assert.equal(get1.missedBank.syncStatus, 'PENDING_PUSH');
+
+  // Queue Gemini push -> writes Missed_Bank_NotebookLM_Queue row in Gemini_Updated_Data
+  const qRes = JSON.parse(
+    ctx.doPost({
+      postData: { contents: JSON.stringify({ token: 'secret-test-token', action: 'queue_missed_bank_push', markSynced: false }) },
+    }).getContent()
+  );
+  assert.equal(qRes.ok, true);
+  assert.equal(qRes.missedBankSyncStatus, 'PENDING_PUSH');
+  assert.ok(sheets.Gemini_Updated_Data._rows.some((r) => r[1] === 'Missed_Bank_NotebookLM_Queue' && /PENDING_PUSH/.test(String(r[3]))));
+
+  // Mark synced -> updates status to SYNCED
+  const sRes = JSON.parse(
+    ctx.doPost({
+      postData: { contents: JSON.stringify({ token: 'secret-test-token', action: 'queue_missed_bank_push', markSynced: true }) },
+    }).getContent()
+  );
+  assert.equal(sRes.ok, true);
+  assert.equal(sRes.missedBankSyncStatus, 'SYNCED');
+
+  // Save Studio checkoffs (Comic, Video, Audio, Slides) and verify persistence on doGet
+  const cRes = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          action: 'save_studio_checkoffs',
+          scope: 'missed_bank:' + get1.missedBank.fingerprint,
+          comic: true,
+          video: true,
+          weakAudio: false,
+          slides: true,
+        }),
+      },
+    }).getContent()
+  );
+  assert.equal(cRes.ok, true);
+  const get2 = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(get2.missedBank.syncStatus, 'SYNCED');
+  assert.equal(get2.studioCheckoffs['missed_bank:' + get1.missedBank.fingerprint].comic, true);
+  assert.equal(get2.studioCheckoffs['missed_bank:' + get1.missedBank.fingerprint].video, true);
+  assert.equal(get2.studioCheckoffs['missed_bank:' + get1.missedBank.fingerprint].slides, true);
 });
