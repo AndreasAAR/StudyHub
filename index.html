@@ -3372,7 +3372,15 @@
         el.lessonPickerRow.innerHTML = '';
         if (list.length > 1) {
           el.lessonPickerRow.classList.remove('hidden');
-          list.forEach(function (item, idx) {
+          let indices = [];
+          if (state.showAllCoreLessons || list.length <= 3) {
+            for (let i = 0; i < list.length; i++) indices.push(i);
+          } else {
+            const start = Math.max(0, Math.min(state.selectedCoreIdx - 1, list.length - 3));
+            indices = [start, start + 1, start + 2];
+          }
+          indices.forEach(function (idx) {
+            const item = list[idx];
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'toc-pill';
@@ -3390,6 +3398,18 @@
             });
             el.lessonPickerRow.appendChild(btn);
           });
+          if (list.length > 3) {
+            const moreBtn = document.createElement('button');
+            moreBtn.type = 'button';
+            moreBtn.className = 'toc-pill';
+            moreBtn.style.opacity = '0.75';
+            moreBtn.textContent = state.showAllCoreLessons ? 'Show 3' : ('+' + (list.length - 3) + ' more');
+            moreBtn.addEventListener('click', function () {
+              state.showAllCoreLessons = !state.showAllCoreLessons;
+              renderChapterCard();
+            });
+            el.lessonPickerRow.appendChild(moreBtn);
+          }
         } else {
           el.lessonPickerRow.classList.add('hidden');
         }
