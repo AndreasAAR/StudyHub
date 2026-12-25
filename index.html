@@ -573,6 +573,85 @@
     .workout-stat-group.weight .workout-stat-input { color: #38bdf8; width: 60px; }
     .rep-num { color: #4ade80; font-weight: 700; font-variant-numeric: tabular-nums; }
     .kg-num { color: #38bdf8; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .warmup-btn {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #fef3c7;
+      background: rgba(251, 191, 36, 0.14);
+      border: 1.5px solid rgba(251, 191, 36, 0.65);
+      border-radius: 10px;
+      padding: 6px 11px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+      cursor: pointer;
+      box-shadow: 0 0 14px rgba(251, 191, 36, 0.28);
+      transition: all 0.2s ease;
+    }
+    .warmup-btn:active { transform: scale(0.97); }
+    .warmup-btn.done {
+      font-size: 11px;
+      font-weight: 600;
+      color: #bbf7d0;
+      background: var(--success-bg);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      padding: 3px 8px;
+      box-shadow: none;
+      opacity: 0.88;
+    }
+    .warmup-btn:disabled { cursor: not-allowed; box-shadow: none; opacity: 0.72; }
+    .superset-pill {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      letter-spacing: 0.02em;
+      border: 1px solid var(--border);
+    }
+    .superset-pill.ss-1 { color: #67e8f9; border-color: rgba(34, 211, 238, 0.4); background: rgba(34, 211, 238, 0.12); }
+    .superset-pill.ss-2 { color: #c4b5fd; border-color: rgba(167, 139, 250, 0.4); background: rgba(167, 139, 250, 0.12); }
+    .superset-pill.ss-3 { color: #fcd34d; border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.12); }
+    .superset-divider {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--success);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .superset-divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: rgba(34, 197, 94, 0.3);
+    }
+    #workoutExerciseList[data-zoom="75"] { gap: 7px !important; }
+    #workoutExerciseList[data-zoom="75"] .card { padding: 10px 12px; gap: 7px; border-radius: 12px; }
+    #workoutExerciseList[data-zoom="75"] .ex-thumb { width: 30px !important; height: 30px !important; border-radius: 7px !important; }
+    #workoutExerciseList[data-zoom="75"] .ex-name { font-size: 14px !important; }
+    #workoutExerciseList[data-zoom="75"] .workout-stat-group { padding: 2px 6px; font-size: 11.5px; }
+    #workoutExerciseList[data-zoom="75"] .workout-stat-input { font-size: 13px; width: 42px; padding: 1px 3px; }
+    #workoutExerciseList[data-zoom="75"] .workout-stat-group.weight .workout-stat-input { width: 48px; }
+    #workoutExerciseList[data-zoom="75"] .set-pill { padding: 6px 5px; font-size: 11.5px; min-width: 58px; }
+    #workoutExerciseList[data-zoom="75"] .warmup-btn { font-size: 12px; padding: 4px 8px; }
+    #workoutExerciseList[data-zoom="75"] .warmup-btn.done { font-size: 10px; padding: 2px 6px; }
+
+    #workoutExerciseList[data-zoom="85"] { gap: 9px !important; }
+    #workoutExerciseList[data-zoom="85"] .card { padding: 13px 14px; gap: 10px; }
+    #workoutExerciseList[data-zoom="85"] .ex-thumb { width: 36px !important; height: 36px !important; }
+    #workoutExerciseList[data-zoom="85"] .ex-name { font-size: 15.5px !important; }
+    #workoutExerciseList[data-zoom="85"] .set-pill { padding: 7px 6px; font-size: 12px; }
+
+    #workoutExerciseList[data-zoom="115"] .card { padding: 20px; gap: 16px; }
+    #workoutExerciseList[data-zoom="115"] .ex-thumb { width: 52px !important; height: 52px !important; }
+    #workoutExerciseList[data-zoom="115"] .ex-name { font-size: 19px !important; }
+    #workoutExerciseList[data-zoom="115"] .workout-stat-input { font-size: 17px; }
+    #workoutExerciseList[data-zoom="115"] .set-pill { padding: 12px 10px; font-size: 14.5px; }
+    #workoutExerciseList[data-zoom="115"] .warmup-btn { font-size: 15px; padding: 8px 13px; }
     #workoutShell {
       padding-bottom: 84px;
     }
@@ -1036,6 +1115,9 @@
         <div class="header-top">
           <div class="arc-title" id="workoutTitle">Workout A · ABA/BAB</div>
           <div class="header-actions">
+            <button class="icon-btn" id="workoutZoomOutBtn" type="button" style="padding:5px 8px;font-size:12px;" title="Zoom out list">−</button>
+            <span class="pill" id="workoutZoomLabel" style="font-size:11px;padding:3px 7px;">100%</span>
+            <button class="icon-btn" id="workoutZoomInBtn" type="button" style="padding:5px 8px;font-size:12px;" title="Zoom in list">+</button>
             <button class="icon-btn hidden" id="workoutSyncQueueBtn" type="button">Sync (0)</button>
             <button class="icon-btn" id="workoutRefreshBtn" type="button" title="Refresh from Sheet">↻</button>
           </div>
@@ -1087,7 +1169,7 @@
 
       <div class="form-check-card hidden" id="workoutFormCheckCard">
         <div class="meta-row" style="justify-content:space-between;">
-          <span class="metric-label" style="color:var(--accent);">🎥 Form Check · Rotating 1/Session</span>
+          <span class="metric-label" style="color:var(--accent);">🎥 Form Check · Rotating 1/Week</span>
           <div style="display:flex;gap:6px;">
             <button class="icon-btn" id="formCheckSwapBtn" type="button" style="font-size:12px;padding:4px 8px;" title="Swap to another exercise in today's session">↻ Swap</button>
             <button class="icon-btn" id="formCheckPromptBtn" type="button" style="font-size:12px;padding:4px 8px;" title="Copy Gemini form-review prompt">📋 Gemini Prompt</button>
@@ -1177,6 +1259,7 @@
         NEWS_READ: 'studyhub_news_read',
         REMEDIATION: 'studyhub_remediation',
         WORKOUT_DRAFT: 'studyhub_workout_draft',
+        WORKOUT_ZOOM: 'studyhub_workout_zoom',
         FORM_CHECKS: 'studyhub_workout_form_checks',
         REST_TIMER: 'studyhub_rest_timer',
         UI_STATE: 'studyhub_ui_state',
@@ -1447,6 +1530,9 @@
         workoutTitle: document.getElementById('workoutTitle'),
         workoutSyncQueueBtn: document.getElementById('workoutSyncQueueBtn'),
         workoutRefreshBtn: document.getElementById('workoutRefreshBtn'),
+        workoutZoomOutBtn: document.getElementById('workoutZoomOutBtn'),
+        workoutZoomLabel: document.getElementById('workoutZoomLabel'),
+        workoutZoomInBtn: document.getElementById('workoutZoomInBtn'),
         workoutDraftPill: document.getElementById('workoutDraftPill'),
         switchDayBtn: document.getElementById('switchDayBtn'),
         splitPatternBtn: document.getElementById('splitPatternBtn'),
@@ -2062,7 +2148,45 @@
           .map(function (item) { return item.name; });
       }
 
+      function getSavedFormFilmed(session) {
+        if (!session) return '';
+        if (session.formFilmed) return String(session.formFilmed).trim();
+        const m = String(session.notes || '').match(/Form filmed:\s*([^|]+)/i);
+        return m ? m[1].trim() : '';
+      }
+
+      function getWeekFilmedExercise(weekObj) {
+        if (!weekObj) return '';
+        const sessions = Array.isArray(weekObj.sessions) ? weekObj.sessions : [];
+        for (let i = sessions.length - 1; i >= 0; i--) {
+          const fx = getSavedFormFilmed(sessions[i]);
+          if (fx) return fx;
+        }
+        return '';
+      }
+
       function ensureWorkoutFormCheck(forceReset) {
+        const w = (state.data && state.data.workout) || {};
+        const weekObj = getActiveWorkoutWeek(w);
+        const sessions = (weekObj && Array.isArray(weekObj.sessions)) ? weekObj.sessions : [];
+        const savedSession = (typeof state.workoutSlotIdx === 'number' && state.workoutSlotIdx >= 0 && state.workoutSlotIdx < sessions.length)
+          ? sessions[state.workoutSlotIdx]
+          : null;
+        if (savedSession) {
+          const savedFc = getSavedFormFilmed(savedSession);
+          if (savedFc) {
+            state.workoutFormCheck = { exercise: savedFc, filmed: true };
+            return;
+          }
+        }
+        if (!forceReset && state.workoutFormCheck && state.workoutFormCheck.manualSwap) {
+          return;
+        }
+        const weekFilmed = getWeekFilmedExercise(weekObj);
+        if (weekFilmed) {
+          state.workoutFormCheck = { exercise: weekFilmed, filmed: true };
+          return;
+        }
         const ordered = sortedFormCheckNames(state.workoutExercises);
         if (!ordered.length) {
           state.workoutFormCheck = null;
@@ -2076,8 +2200,11 @@
 
       function renderFormCheckCard() {
         ensureWorkoutFormCheck(false);
+        const w = (state.data && state.data.workout) || {};
+        const weekObj = getActiveWorkoutWeek(w);
+        const isLocked = isCurrentWorkoutLocked(weekObj);
         const fc = state.workoutFormCheck;
-        if (!fc || !fc.exercise) {
+        if (!fc || !fc.exercise || (isLocked && !fc.filmed)) {
           el.workoutFormCheckCard.classList.add('hidden');
           return;
         }
@@ -2089,7 +2216,11 @@
         const history = getMergedFormChecks();
         const lastIso = String(history[fc.exercise] || '');
         if (fc.filmed) {
-          el.formCheckSub.textContent = 'Logged for this session · Tap Gemini Prompt to bounce clip for cues';
+          const weekFilmed = getWeekFilmedExercise(weekObj);
+          const inCurrentSaved = isViewingFinishedSlot(weekObj);
+          el.formCheckSub.textContent = (!inCurrentSaved && weekFilmed === fc.exercise)
+            ? 'Done for this week · Next exercise rotates next week (or tap ↻ Swap)'
+            : 'Logged for this session · Tap Gemini Prompt to bounce clip for cues';
         } else if (!lastIso) {
           el.formCheckSub.textContent = 'Never filmed yet · 45°/side angle on a fatigued working set';
         } else {
@@ -2113,7 +2244,7 @@
         const curr = state.workoutFormCheck ? state.workoutFormCheck.exercise : '';
         const idx = ordered.indexOf(curr);
         const nextEx = ordered[(idx + 1) % ordered.length];
-        state.workoutFormCheck = { exercise: nextEx, filmed: false };
+        state.workoutFormCheck = { exercise: nextEx, filmed: false, manualSwap: true };
         saveWorkoutDraft();
         renderWorkoutView();
       }
@@ -2406,6 +2537,20 @@
         return state.workoutUnlockedKey !== lockKey;
       }
 
+      const WORKOUT_ZOOM_STEPS = [75, 85, 100, 115];
+      function getWorkoutZoom() {
+        const saved = Number(localStorage.getItem(STORAGE_KEYS.WORKOUT_ZOOM));
+        return WORKOUT_ZOOM_STEPS.indexOf(saved) !== -1 ? saved : 100;
+      }
+      function applyWorkoutZoom(val) {
+        const z = WORKOUT_ZOOM_STEPS.indexOf(Number(val)) !== -1 ? Number(val) : 100;
+        try { localStorage.setItem(STORAGE_KEYS.WORKOUT_ZOOM, String(z)); } catch (_) {}
+        if (el.workoutExerciseList) el.workoutExerciseList.setAttribute('data-zoom', String(z));
+        if (el.workoutZoomLabel) el.workoutZoomLabel.textContent = z + '%';
+        if (el.workoutZoomOutBtn) el.workoutZoomOutBtn.disabled = z <= WORKOUT_ZOOM_STEPS[0];
+        if (el.workoutZoomInBtn) el.workoutZoomInBtn.disabled = z >= WORKOUT_ZOOM_STEPS[WORKOUT_ZOOM_STEPS.length - 1];
+      }
+
       function hydrateExercisesForSlot(w, day, savedSession) {
         if (savedSession && Array.isArray(savedSession.exercises) && savedSession.exercises.length > 0) {
           return savedSession.exercises.map(function (ex) {
@@ -2416,6 +2561,7 @@
             return Object.assign({}, ex, {
               sets: count,
               done: ex.done !== undefined ? Boolean(ex.done) : checks.every(Boolean),
+              warmupDone: ex.warmupDone !== undefined ? Boolean(ex.warmupDone) : Boolean(ex.done || checks.some(Boolean)),
               setChecks: checks,
             });
           });
@@ -2424,7 +2570,11 @@
         const markAllDone = Boolean(savedSession);
         return src.map(function (ex) {
           const count = Math.max(1, Number(ex.sets) || 3);
-          return Object.assign({}, ex, { done: markAllDone, setChecks: new Array(count).fill(markAllDone) });
+          return Object.assign({}, ex, {
+            done: markAllDone,
+            warmupDone: markAllDone,
+            setChecks: new Array(count).fill(markAllDone),
+          });
         });
       }
 
@@ -2539,14 +2689,23 @@
         });
       }
 
-      function applyOptimisticWorkoutFinish(day, savedExercises) {
+      function applyOptimisticWorkoutFinish(day, savedExercises, formCheck) {
         if (!state.data || !state.data.workout) return;
         const w = state.data.workout;
         const today = todayKey();
         if (!Array.isArray(w.weekSessions)) w.weekSessions = [];
         if (!Array.isArray(w.weekSessionDates)) w.weekSessionDates = [];
         if (!Array.isArray(w.weekSessionLogs)) w.weekSessionLogs = [];
-        const entry = { rowIndex: 0, day: day, date: today, timestamp: new Date().toISOString(), exercises: savedExercises || [], notes: '' };
+        const filmedEx = (formCheck && formCheck.filmed && formCheck.exercise) ? String(formCheck.exercise).trim() : '';
+        const entry = {
+          rowIndex: 0,
+          day: day,
+          date: today,
+          timestamp: new Date().toISOString(),
+          exercises: savedExercises || [],
+          notes: filmedEx ? ('Form filmed: ' + filmedEx) : '',
+          formFilmed: filmedEx,
+        };
         w.weekSessions.push(day);
         w.weekSessionDates.push(today);
         w.weekSessionLogs.push(entry);
@@ -2830,7 +2989,25 @@
         updateWorkoutDraftPill();
 
         el.workoutExerciseList.innerHTML = '';
-        state.workoutExercises.forEach(function (ex, idx) {
+        applyWorkoutZoom(getWorkoutZoom());
+
+        // Group into consecutive Superset pairs (1, 2, 3...) and sink completed pairs during active workouts
+        const pairs = [];
+        for (let i = 0; i < state.workoutExercises.length; i += 2) {
+          const slice = [{ ex: state.workoutExercises[i], origIdx: i }];
+          if (i + 1 < state.workoutExercises.length) {
+            slice.push({ ex: state.workoutExercises[i + 1], origIdx: i + 1 });
+          }
+          const pairDone = slice.every(function (item) { return Boolean(item.ex.done); });
+          pairs.push({ pairNum: Math.floor(i / 2) + 1, items: slice, pairDone: pairDone });
+        }
+        const activePairs = isLocked ? pairs : pairs.filter(function (p) { return !p.pairDone; });
+        const donePairs = isLocked ? [] : pairs.filter(function (p) { return p.pairDone; });
+
+        const renderPair = function (pair) {
+          pair.items.forEach(function (entry) {
+          const ex = entry.ex;
+          const idx = entry.origIdx;
           const card = document.createElement('div');
           card.className = 'card' + (isLocked ? ' workout-card-locked' : '');
           if (ex.done) {
@@ -2861,6 +3038,7 @@
           })();
           if (exIcon) {
             const thumb = document.createElement('img');
+            thumb.className = 'ex-thumb';
             thumb.src = exIcon;
             thumb.alt = ex.exercise;
             thumb.loading = 'lazy';
@@ -2869,8 +3047,13 @@
             titleWrap.appendChild(thumb);
           }
           const name = document.createElement('strong');
+          name.className = 'ex-name';
           name.style.fontSize = '17px';
           name.textContent = ex.exercise;
+          const ssPill = document.createElement('span');
+          const ssColorIdx = ((pair.pairNum - 1) % 3) + 1;
+          ssPill.className = 'superset-pill ss-' + ssColorIdx;
+          ssPill.textContent = '⚡ Superset ' + pair.pairNum;
           const rangeMatch = String(ex.notes || '').match(/(\d+)\s*[-–]\s*(\d+)/);
           const minRep = rangeMatch ? Number(rangeMatch[1]) : (idx < 4 ? 8 : 12);
           const maxRep = rangeMatch ? Number(rangeMatch[2]) : (idx < 4 ? 16 : 20);
@@ -2884,6 +3067,7 @@
           }
           rangePill.textContent = '🎯 ' + minRep + '–' + maxRep;
           titleWrap.appendChild(name);
+          titleWrap.appendChild(ssPill);
           titleWrap.appendChild(rangePill);
           if (state.workoutFormCheck && state.workoutFormCheck.exercise === ex.exercise) {
             const fcPill = document.createElement('span');
@@ -2902,8 +3086,11 @@
           doneBtn.addEventListener('click', function () {
             if (isLocked) return;
             ex.done = !ex.done;
-            if (ex.done && Array.isArray(ex.setChecks) && !ex.setChecks.some(Boolean)) {
-              ex.setChecks = ex.setChecks.map(function () { return true; });
+            if (ex.done) {
+              ex.warmupDone = true;
+              if (Array.isArray(ex.setChecks) && !ex.setChecks.some(Boolean)) {
+                ex.setChecks = ex.setChecks.map(function () { return true; });
+              }
             }
             saveWorkoutDraft();
             renderWorkoutView();
@@ -3016,10 +3203,11 @@
           const hintsRow = document.createElement('div');
           hintsRow.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
           const wKg = Number(ex.weightKg) || 0;
-          if (!isLocked && wKg >= 10) {
+          const isWarmupDone = Boolean(ex.warmupDone || ex.done);
+          if (!isLocked || isWarmupDone) {
             const roundW = function (pct) {
-              const inc = wKg >= 40 ? 2.5 : 1;
-              return Math.max(1, Math.round((wKg * pct) / inc) * inc);
+              const inc = wKg >= 40 ? 2.5 : (wKg >= 10 ? 1 : 0.5);
+              return Math.max(inc, Math.round((wKg * pct) / inc) * inc);
             };
             const mkSpan = function (cls, txt) {
               const sp = document.createElement('span');
@@ -3027,23 +3215,37 @@
               sp.textContent = txt;
               return sp;
             };
-            const warmupHint = document.createElement('div');
-            warmupHint.style.cssText = 'font-size:12px;color:var(--muted);background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:8px;padding:4px 8px;display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;';
-            warmupHint.appendChild(mkSpan('', '🔥 Warm-up:'));
-            if (idx < 4 && wKg >= 40) {
-              warmupHint.appendChild(mkSpan('rep-num', '10×'));
-              warmupHint.appendChild(mkSpan('kg-num', roundW(0.5) + ' kg'));
-              warmupHint.appendChild(mkSpan('', '·'));
-              warmupHint.appendChild(mkSpan('rep-num', '5×'));
-              warmupHint.appendChild(mkSpan('kg-num', roundW(0.75) + ' kg'));
-              warmupHint.appendChild(mkSpan('', '(50%/75%)'));
+            const warmupBtn = document.createElement('button');
+            warmupBtn.type = 'button';
+            warmupBtn.disabled = isLocked;
+            warmupBtn.className = 'warmup-btn' + (isWarmupDone ? ' done' : '');
+            if (isWarmupDone) {
+              warmupBtn.appendChild(mkSpan('', '✓ Wmp done'));
             } else {
-              const wuReps = maxRep >= 20 ? 15 : 12;
-              warmupHint.appendChild(mkSpan('rep-num', wuReps + '×'));
-              warmupHint.appendChild(mkSpan('kg-num', roundW(0.6) + ' kg'));
-              warmupHint.appendChild(mkSpan('', '(60%)'));
+              warmupBtn.appendChild(mkSpan('', '🔥 Warm-up:'));
+              if (idx < 4 && wKg >= 40) {
+                warmupBtn.appendChild(mkSpan('rep-num', '10×'));
+                warmupBtn.appendChild(mkSpan('kg-num', roundW(0.5) + ' kg'));
+                warmupBtn.appendChild(mkSpan('', '·'));
+                warmupBtn.appendChild(mkSpan('rep-num', '5×'));
+                warmupBtn.appendChild(mkSpan('kg-num', roundW(0.75) + ' kg'));
+              } else if (wKg > 0) {
+                const wuReps = maxRep >= 20 ? 15 : 12;
+                warmupBtn.appendChild(mkSpan('rep-num', wuReps + '×'));
+                warmupBtn.appendChild(mkSpan('kg-num', roundW(0.6) + ' kg'));
+                warmupBtn.appendChild(mkSpan('', '(60%)'));
+              } else {
+                warmupBtn.appendChild(mkSpan('rep-num', '8×'));
+                warmupBtn.appendChild(mkSpan('', 'slow BW groove'));
+              }
             }
-            hintsRow.appendChild(warmupHint);
+            warmupBtn.addEventListener('click', function () {
+              if (isLocked) return;
+              ex.warmupDone = !Boolean(ex.warmupDone);
+              saveWorkoutDraft();
+              renderWorkoutView();
+            });
+            hintsRow.appendChild(warmupBtn);
           }
           if (!isLocked && ex.done && Number(ex.reps) < maxRep) {
             if (!ex.repRaised) {
@@ -3097,6 +3299,7 @@
             sb.addEventListener('click', function () {
               if (isLocked) return;
               ex.setChecks[s] = !ex.setChecks[s];
+              if (ex.setChecks[s]) ex.warmupDone = true;
               ex.done = ex.setChecks.every(Boolean);
               saveWorkoutDraft();
               renderWorkoutView();
@@ -3105,7 +3308,17 @@
           }
           card.appendChild(setsRow);
           el.workoutExerciseList.appendChild(card);
-        });
+          });
+        };
+
+        activePairs.forEach(renderPair);
+        if (donePairs.length > 0) {
+          const divider = document.createElement('div');
+          divider.className = 'superset-divider';
+          divider.textContent = '✓ Completed Supersets';
+          el.workoutExerciseList.appendChild(divider);
+          donePairs.forEach(renderPair);
+        }
       }
 
       function renderHeader() {
@@ -4508,7 +4721,7 @@
           localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
           state.workoutSlotIdx = null;
           state.workoutUnlockedKey = '';
-          applyOptimisticWorkoutFinish(payload.day, preparedExercises);
+          applyOptimisticWorkoutFinish(payload.day, preparedExercises, fc);
           initWorkoutState();
           renderWorkoutView();
           showBanner('Demo Workout ' + payload.day + ' saved!', 'success');
@@ -4517,7 +4730,7 @@
         if (!navigator.onLine) {
           state.workoutSlotIdx = null;
           state.workoutUnlockedKey = '';
-          applyOptimisticWorkoutFinish(payload.day, preparedExercises);
+          applyOptimisticWorkoutFinish(payload.day, preparedExercises, fc);
           queuePayload(payload);
           showBanner('Offline: Workout ' + payload.day + ' marked green locally — will sync when online.', 'warn');
           return;
@@ -4535,7 +4748,7 @@
             state.data.workout = res.workout;
             writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
           } else {
-            applyOptimisticWorkoutFinish(payload.day, preparedExercises);
+            applyOptimisticWorkoutFinish(payload.day, preparedExercises, fc);
           }
           initWorkoutState();
           renderWorkoutView();
@@ -4544,7 +4757,7 @@
         } catch (err) {
           state.workoutSlotIdx = null;
           state.workoutUnlockedKey = '';
-          applyOptimisticWorkoutFinish(payload.day, preparedExercises);
+          applyOptimisticWorkoutFinish(payload.day, preparedExercises, fc);
           queuePayload(payload);
           showBanner('Saved locally & queued to sync (' + err.message + ').', 'warn');
         } finally {
@@ -4721,6 +4934,18 @@
 
       if (el.workoutLockToggleBtn) {
         el.workoutLockToggleBtn.addEventListener('click', toggleFinishedSlotLock);
+      }
+      if (el.workoutZoomOutBtn) {
+        el.workoutZoomOutBtn.addEventListener('click', function () {
+          const curIdx = WORKOUT_ZOOM_STEPS.indexOf(getWorkoutZoom());
+          if (curIdx > 0) applyWorkoutZoom(WORKOUT_ZOOM_STEPS[curIdx - 1]);
+        });
+      }
+      if (el.workoutZoomInBtn) {
+        el.workoutZoomInBtn.addEventListener('click', function () {
+          const curIdx = WORKOUT_ZOOM_STEPS.indexOf(getWorkoutZoom());
+          if (curIdx >= 0 && curIdx < WORKOUT_ZOOM_STEPS.length - 1) applyWorkoutZoom(WORKOUT_ZOOM_STEPS[curIdx + 1]);
+        });
       }
       if (el.splitPatternBtn) {
         el.splitPatternBtn.addEventListener('click', toggleWeekSplitPattern);

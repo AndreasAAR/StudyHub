@@ -813,6 +813,33 @@ function writeSprintAttempt_(ss, info) {
     }
   });
 
+  // Auto-resolve matching Open MISSED_BANK: rows for questions answered correctly in this attempt
+  const passedIds = {};
+  info.answers.forEach(function (a) {
+    if (Number(a.score) >= 1 && a.question_id) {
+      passedIds[String(a.question_id)] = true;
+    }
+  });
+  if ((info.passed || Object.keys(passedIds).length > 0) && info.lessonCode && colStatus >= 0) {
+    const allRows = sheet.getDataRange().getValues();
+    const prefix = 'MISSED_BANK:' + info.lessonCode + ':';
+    for (let r = 1; r < allRows.length; r++) {
+      const c0 = String(allRows[r][0] || '').trim();
+      const cCode = colCode >= 0 ? String(allRows[r][colCode] || '').trim() : '';
+      const mbKey = c0.indexOf(prefix) === 0 ? c0 : (cCode.indexOf(prefix) === 0 ? cCode : '');
+      if (!mbKey) continue;
+      const st = String(allRows[r][colStatus] || '').trim().toLowerCase();
+      if (st === 'resolved' || st === 'passed') continue;
+      const qSuffix = mbKey.slice(prefix.length);
+      if (passedIds[qSuffix] || (info.passed && info.scorePct >= 100)) {
+        sheet.getRange(r + 1, colStatus + 1).setValue('Resolved');
+        if (colFeedback >= 0) {
+          sheet.getRange(r + 1, colFeedback + 1).setValue(info.todayIso + ' | Auto-resolved on lesson pass (' + info.scorePct + '%)');
+        }
+      }
+    }
+  }
+
   return { missedAdded: missedAdded };
 }
 
@@ -1207,6 +1234,11 @@ function resolveNotebookUrl_(rawUrls, activeArc, currentLesson, bookPipelineRaw)
 }
 
 function resolveMissedBankNotebookUrl_(missedItems, gemini, activeArc, fallbackUrl) {
+  const isBookArc = /book/i.test(String(activeArc || ''));
+  if (isBookArc && gemini && gemini.Active_Book_Pipeline) {
+    const bookUrlM = String(gemini.Active_Book_Pipeline).match(/NotebookLM:\s*(https?:\/\/[^\s,;"'|]+)/i);
+    if (bookUrlM) return normalizeNotebookUrl_(bookUrlM[1]);
+  }
   const items = Array.isArray(missedItems) ? missedItems : [];
   if (items.length > 0) {
     const prefixes = {};
@@ -1763,13 +1795,17 @@ function readWorkoutState_(ss) {
                 if (Array.isArray(p)) parsedEx = p;
               }
             } catch (_) {}
+            const noteStr = String(rows[i][3] || '');
+            const fcMatch = noteStr.match(/Form filmed:\s*([^|]+)/i);
+            const formFilmed = fcMatch ? fcMatch[1].trim() : '';
             const sessionEntry = {
               rowIndex: i + 1,
               day: dStr,
               date: dtIso,
               timestamp: isDate_(ts) ? ts.toISOString() : String(ts),
               exercises: parsedEx,
-              notes: String(rows[i][3] || ''),
+              notes: noteStr,
+              formFilmed: formFilmed,
             };
             if (!sessionsByWeek[rowWeek]) sessionsByWeek[rowWeek] = [];
             sessionsByWeek[rowWeek].push(sessionEntry);
