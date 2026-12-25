@@ -473,7 +473,11 @@ test('setupStudyHubTabs creates Short_Primers and adds missing columns/keys non-
   assert.ok(sheets.Sprint_Lessons_Log._rows[0].includes('Study_Material'));
   assert.ok(createdSheets.Short_Primers._rows[0].includes('Primer_Code'));
   assert.ok(sheets.Gemini_Updated_Data._rows.some((r) => r[0] === 'Tech_News_Digest'));
-  assert.ok(sheets.Gemini_Updated_Data._rows.some((r) => r[0] === 'StudyHub_Contract'));
+  const contractRow = sheets.Gemini_Updated_Data._rows.find((r) => r[0] === 'StudyHub_Contract');
+  assert.ok(contractRow);
+  const contract = JSON.parse(contractRow[1]);
+  assert.equal(contract.version, '2026-12-26');
+  assert.ok(contract.tabs.Gemini_Updated_Data.includes('Missed_Bank_NotebookLM_Queue'));
 });
 
 test('doGet returns missedBank.questions and doPost missed_drill resolves passed items', () => {
@@ -1042,4 +1046,41 @@ test('missedBank compiles NotebookLM brief, queues Gemini push row, and persists
   assert.equal(get2.studioCheckoffs['missed_bank:' + get1.missedBank.fingerprint].comic, true);
   assert.equal(get2.studioCheckoffs['missed_bank:' + get1.missedBank.fingerprint].video, true);
   assert.equal(get2.studioCheckoffs['missed_bank:' + get1.missedBank.fingerprint].slides, true);
+});
+
+test('Book_Read_Arc routes missedBank to Book NotebookLM and passing a lesson auto-resolves its MISSED_BANK rows', () => {
+  const sheets = defaultSheets();
+  sheets.Gemini_Updated_Data = createMockSheet([
+    ['Date', 'Name', 'Type', 'Comments', 'Fixed_Days'],
+    ['2026-12-10', 'Active_Study_Arc', 'Focus_Arc_State', '[Owner: Standard_Study] Book_Arc', 'Rotational'],
+    ['2026-12-17', 'Active_Book_Pipeline', 'Book_State_Memory', '[Owner: Standard_Study] Active Book: AI Engineering | NotebookLM: https://notebook.google.com/notebook/book-nb-id', 'Daily'],
+    ['2026-12-09', 'Pillar_Notebook_URLs', 'Pillar_Notebook_Mapping', '[Owner: Standard_Study] Pillar 1: https://notebook.google.com/notebook/p1-api-id', 'Permanent'],
+  ]);
+  sheets.Sprint_Lessons_Log = createMockSheet([
+    ['Date Added', 'Sprint & Day', 'Topic', 'Lesson Theory', 'Quiz_Questions', 'Status', 'Attempts_And_Score', 'Success_Rate', 'Last_Attempt_Feedback_And_Next_Review', 'Study_Material', 'Lesson_Code'],
+    ['2026-12-13', '[B-Ch.2] Catch-Up', 'Ch 2', 'Theory', JSON.stringify([{ id: 'q4', type: 'single_select', prompt: 'Q4?', options: [{ id: 'a', text: 'A' }], correct_ids: ['a'] }]), '[ ] STICKING_POINT', '', '', '', 'Guide', '[B-Ch.2]'],
+    ['MISSED_BANK:[B-Ch.2]:q4', 'Q4?', '', '', JSON.stringify({ id: 'q4', type: 'single_select', prompt: 'Q4?', options: [{ id: 'a', text: 'A' }], correct_ids: ['a'] }), 'Open', '', '', '', '', 'MISSED_BANK:[B-Ch.2]:q4'],
+  ]);
+
+  const ctx = loadCodeGs(sheets, { STUDYHUB_TOKEN: 'secret-test-token' });
+  const get1 = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(get1.missedBank.notebookUrl, 'https://notebooklm.google.com/notebook/book-nb-id');
+  assert.equal(get1.missedBank.count, 1);
+
+  const passRes = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          lessonCode: '[B-Ch.2]',
+          rowIndex: 2,
+          scorePct: 100,
+          answers: [{ question_id: 'q4', score: 1 }],
+        }),
+      },
+    }).getContent()
+  );
+  assert.equal(passRes.ok, true);
+  assert.equal(passRes.missedBankCount, 0);
+  assert.equal(sheets.Sprint_Lessons_Log._rows[2][5], 'Resolved');
 });

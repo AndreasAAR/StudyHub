@@ -1572,14 +1572,15 @@ function isDate_(val) {
  * `Study_Material`), and `Gemini_Updated_Data` keys exist deterministically.
  */
 const STUDYHUB_CONTRACT = {
-  version: '2026-12-21',
+  version: '2026-12-26',
   tabs: {
     Sprint_Lessons_Log: 'Lesson_Code ([B-Ch.N], [B-Ext.1], [B-Finisher], [BP-D.N], [P1-D.N], [TP-D.N]), Title, Study_Material (1500-2500w Markdown), Status (Pending|Passed|STICKING_POINT), Audio_Done, Quiz_Questions (5-10 JSON: single_select, multi_select, open_ended with rubric), Remediation_URL',
     Short_Primers: 'Primer_Code ([Primer-N]), Title, Summary, Study_Material (Markdown+Mermaid, zero internal/work project specifics), Status, Quiz_Questions (5-10 JSON)',
-    Gemini_Updated_Data: '[Owner: Standard_Study] keys: Study_Media_Recommendations, Primer_Media_Recommendations (instructional/whiteboard tech videos only, NO founder-hype podcasts), Tech_News_Digest (JSON array), Primer_Notebook_URL, News_Notebook_URL',
+    Gemini_Updated_Data: '[Owner: Standard_Study] keys: Study_Media_Recommendations, Primer_Media_Recommendations (instructional/whiteboard tech videos only, NO founder-hype podcasts), Tech_News_Digest (JSON array), Missed_Bank_NotebookLM_Queue (JSON sync queue), Primer_Notebook_URL, News_Notebook_URL',
     Tech_Curriculum_Tracker: 'Course, Provider, Next_Chunk ([DLAI-x.y]), URL, Status (In Progress|Ongoing|Completed)',
   },
   rules: [
+    'Scope isolation: Read/write ONLY [Owner: Standard_Study] rows, Sprint_Lessons_Log, Short_Primers, and Tech_Curriculum_Tracker. NEVER touch HSF_MAD_Pulse, HSF_Work_Mastery_And_Goals, or _Human_* tabs.',
     'Never put paragraphs in Lesson_Code; keep Lesson_Code short.',
     'Quiz_Questions must always be a valid JSON array of 5 or 10 items (never plain-text numbered lists). Prefer scenario / "debug this" questions over definition trivia.',
     'Delayed recall: Keep today\'s new Study_Material on the new row while keeping the previous session\'s lesson Pending for today\'s quiz.',
@@ -1589,7 +1590,9 @@ const STUDYHUB_CONTRACT = {
     'Pedagogic clarity: Teach from first principles with a distinct theme/analogy, define acronyms on first use, and use > callouts + comparison tables only where they genuinely clarify.',
     'NotebookLM URLs: Write active notebook URLs into Pillar_Notebook_URLs, Primer_Notebook_URL, and News_Notebook_URL in Gemini_Updated_Data (or NotebookLM_URL per row).',
     'Start NotebookLM source docs with "# TITLE: [<Lesson_Code>] Weak Spots — <Topic>".',
-    'For [B-Finisher] / [Px-Block.N], focus Study_Material on all historical MISSED_BANK: items.',
+    'For [B-Finisher] / [Px-Block.N], compile all Open + Resolved MISSED_BANK: items, cluster into 2-4 common conceptual gaps, and start Study_Material with "# TITLE: [B-Finisher] <Arc> — Weak Spots & Exam Prep".',
+    'Missed_Bank_NotebookLM_Queue: When status is QUEUED or PENDING_PUSH, expand its brief into a "# TITLE: [Weak-Spots] <Arc>" synthesis source (explaining traps from first principles for NotebookLM Comic/Video/Audio) and output/save it before setting status to SYNCED.',
+    'Tech_News_Digest: Update 1-2x/week max with high-signal OpenShift/K8s, Iceberg/dbt, EU infra, or production AI engineering items.',
   ],
 };
 
