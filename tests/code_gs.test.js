@@ -90,6 +90,35 @@ function loadCodeGs(sheetsMap, scriptProps = { STUDYHUB_TOKEN: 'secret-test-toke
         return 'Europe/Stockholm';
       },
     },
+    DocumentApp: (() => {
+      const docs = {};
+      let seq = 0;
+      function makeDoc(id, title) {
+        const state = { id, title, text: '', url: 'https://docs.google.com/document/d/' + id + '/edit' };
+        docs[id] = state;
+        return {
+          getId: () => state.id,
+          getUrl: () => state.url,
+          getBody: () => ({
+            clear() { state.text = ''; },
+            setText(t) { state.text = String(t || ''); },
+          }),
+          saveAndClose() {},
+          _state: state,
+        };
+      }
+      return {
+        _docs: docs,
+        create(title) {
+          seq += 1;
+          return makeDoc('doc_' + seq, title);
+        },
+        openById(id) {
+          if (!docs[id]) throw new Error('Not found');
+          return makeDoc(id, docs[id].title);
+        },
+      };
+    })(),
   };
 
   vm.createContext(sandbox);
@@ -1152,4 +1181,79 @@ test('workout alternation chains from last logged day (ABA+B -> ABA, 2-day AB ->
   assert.equal(r4.workout.weekTier.tier, 4);
   assert.equal(r4.workout.freezes, 3); // +2 freezes total (1 + 2 = 3)
   assert.equal(r4.workout.nextWeekStartDay, 'A'); // 4-day ABAB ends on B -> next week starts A
+});
+
+test('study sync persists audioDone/mediaWatched/newsRead flags and returns fresh studySnapshot on quiz pass', () => {
+  const sheets = defaultSheets();
+  const ctx = loadCodeGs(sheets, { STUDYHUB_TOKEN: 'secret-test-token' });
+
+  const f1 = JSON.parse(
+    ctx.doPost({
+      postData: { contents: JSON.stringify({ token: 'secret-test-token', action: 'save_study_flag', kind: 'audioDone', key: '[B-Ch.2]', value: true, rowIndex: 3 }) },
+    }).getContent()
+  );
+  assert.equal(f1.ok, true);
+  assert.equal(f1.studyFlags.audioDone['[B-Ch.2]'], true);
+  assert.equal(sheets.Sprint_Lessons_Log._rows[2][3], 'TRUE');
+
+  const f2 = JSON.parse(
+    ctx.doPost({
+      postData: { contents: JSON.stringify({ token: 'secret-test-token', action: 'save_study_flag', kind: 'mediaWatched', key: 'https://yt/1', value: true }) },
+    }).getContent()
+  );
+  assert.equal(f2.studyFlags.mediaWatched['https://yt/1'], true);
+
+  const f3 = JSON.parse(
+    ctx.doPost({
+      postData: { contents: JSON.stringify({ token: 'secret-test-token', action: 'save_study_flag', kind: 'newsRead', key: 'n1', value: true }) },
+    }).getContent()
+  );
+  assert.equal(f3.studyFlags.newsRead.n1, true);
+
+  const get1 = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(get1.currentLesson.audio_done, true);
+  assert.equal(get1.studyFlags.mediaWatched['https://yt/1'], true);
+  assert.equal(get1.studyFlags.newsRead.n1, true);
+
+  const passRes = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          lessonCode: '[B-Ch.2]',
+          rowIndex: 3,
+          scorePct: 100,
+          answers: [{ question_id: 'q2', score: 1 }],
+        }),
+      },
+    }).getContent()
+  );
+  assert.equal(passRes.ok, true);
+  assert.ok(passRes.studySnapshot);
+  assert.equal(passRes.studySnapshot.currentLesson, null);
+  assert.equal(passRes.studySnapshot.progressPct, 100);
+});
+
+test('doGet auto-syncs StudyHub_Contract on version bump and queue_missed_bank_push updates one persistent Weak-Spots Doc', () => {
+  const sheets = defaultSheets();
+  const props = { STUDYHUB_TOKEN: 'secret-test-token' };
+  const ctx = loadCodeGs(sheets, props);
+
+  const getRes = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(getRes.ok, true);
+  const contractRow = sheets.Gemini_Updated_Data._rows.find((r) => r[0] === 'StudyHub_Contract');
+  assert.ok(contractRow);
+
+  const push1 = JSON.parse(ctx.doPost({
+    postData: { contents: JSON.stringify({ token: 'secret-test-token', action: 'queue_missed_bank_push' }) },
+  }).getContent());
+  const push2 = JSON.parse(ctx.doPost({
+    postData: { contents: JSON.stringify({ token: 'secret-test-token', action: 'queue_missed_bank_push' }) },
+  }).getContent());
+
+  assert.equal(push1.ok, true);
+  assert.equal(push1.missedBankSyncStatus, 'PENDING_PUSH');
+  assert.ok(push1.weakSpotsDocUrl);
+  assert.equal(push1.weakSpotsDocUrl, push2.weakSpotsDocUrl);
+  assert.equal(Object.keys(ctx.DocumentApp._docs).length, 1);
 });

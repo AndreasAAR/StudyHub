@@ -1783,6 +1783,54 @@
         return res.json();
       }
 
+      function applyStudySnapshot(snap) {
+        if (!snap || typeof snap !== 'object' || !state.data) return;
+        const prevCode = (selectedCoreLesson() || {}).code || '';
+        const fields = [
+          'activeArc', 'activeBookPipeline', 'progressPct', 'visualRotationIndex',
+          'currentLesson', 'pendingLessons', 'projectLessons', 'quizQuestions',
+          'missedBank', 'studioCheckoffs', 'studyFlags', 'stickingPoints',
+          'notebookUrl', 'primerNotebookUrl', 'newsNotebookUrl', 'mediaSlot',
+          'mediaRecommendations', 'shortPrimers', 'newsDigest', 'habits',
+        ];
+        fields.forEach(function (k) {
+          if (snap[k] !== undefined) state.data[k] = snap[k];
+        });
+        const newCode = (selectedCoreLesson() || {}).code || '';
+        if (prevCode && newCode && prevCode !== newCode) {
+          state.selectedCoreIdx = 0;
+        }
+      }
+
+      async function syncStudyFlag(kind, key, value, rowIndex) {
+        if (!key) return;
+        if (state.data) {
+          if (!state.data.studyFlags || typeof state.data.studyFlags !== 'object') {
+            state.data.studyFlags = { audioDone: {}, mediaWatched: {}, newsRead: {} };
+          }
+          const bucket = state.data.studyFlags[kind] || (state.data.studyFlags[kind] = {});
+          if (value) bucket[key] = true;
+          else delete bucket[key];
+          writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
+        }
+        if (!state.apiUrl) return;
+        const payload = { action: 'save_study_flag', kind: kind, key: key, value: Boolean(value) };
+        if (rowIndex) payload.rowIndex = rowIndex;
+        if (!navigator.onLine) {
+          queuePayload(payload);
+          return;
+        }
+        try {
+          const res = await postToAppsScript(payload);
+          if (res && res.ok && res.studyFlags && state.data) {
+            state.data.studyFlags = res.studyFlags;
+            writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
+          }
+        } catch (_) {
+          queuePayload(payload);
+        }
+      }
+
       let isFlushingQueue = false;
       async function flushQueue() {
         if (isFlushingQueue) return false;
@@ -1794,19 +1842,42 @@
           const remaining = [];
           let syncedCount = 0;
           let workoutUpdated = false;
+          let studyUpdated = false;
           for (let i = 0; i < queue.length; i++) {
             try {
               const res = await postToAppsScript(queue[i]);
               if (!res || !res.ok) throw new Error((res && res.error) || 'Sync failed');
               syncedCount++;
               if (state.data) {
-                if (res.missedBankCount !== undefined && state.data.missedBank) {
-                  state.data.missedBank.count = res.missedBankCount;
+                if (res.studySnapshot) {
+                  applyStudySnapshot(res.studySnapshot);
+                  studyUpdated = true;
+                } else {
+                  if (res.missedBankCount !== undefined && state.data.missedBank) {
+                    state.data.missedBank.count = res.missedBankCount;
+                    studyUpdated = true;
+                  }
+                  if (res.stickingPointCount !== undefined && state.data.stickingPoints) {
+                    state.data.stickingPoints.count = res.stickingPointCount;
+                    studyUpdated = true;
+                  }
                 }
-                if (res.stickingPointCount !== undefined && state.data.stickingPoints) {
-                  state.data.stickingPoints.count = res.stickingPointCount;
+                if (res.habits) {
+                  state.data.habits = res.habits;
+                  studyUpdated = true;
                 }
-                if (res.habits) state.data.habits = res.habits;
+                if (res.studioCheckoffs) {
+                  state.data.studioCheckoffs = res.studioCheckoffs;
+                  studyUpdated = true;
+                }
+                if (res.studyFlags) {
+                  state.data.studyFlags = res.studyFlags;
+                  studyUpdated = true;
+                }
+                if (res.missedBankSyncStatus && state.data.missedBank) {
+                  state.data.missedBank.syncStatus = res.missedBankSyncStatus;
+                  studyUpdated = true;
+                }
                 if (res.workout) {
                   state.data.workout = res.workout;
                   workoutUpdated = true;
@@ -1821,7 +1892,15 @@
 
           if (syncedCount > 0 && state.data) {
             writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
-            renderHeader();
+            if (studyUpdated) {
+              renderHeader();
+              renderChapterCard();
+              renderProjectCard();
+              renderPrimerCard();
+              renderNewsView();
+            } else {
+              renderHeader();
+            }
             if (workoutUpdated) {
               initWorkoutState();
               renderWorkoutView();
@@ -2053,15 +2132,20 @@
       function restoreDraft() {
         const draft = readJsonStorage(STORAGE_KEYS.DRAFT_STATE, null);
         const code = currentLessonCode();
+        const meta = activeLessonMeta();
+        const serverAudio = Boolean(
+          (meta && meta.audio_done) ||
+          (code && state.data && state.data.studyFlags && state.data.studyFlags.audioDone && state.data.studyFlags.audioDone[code])
+        );
         const draftMode = (draft && draft.mode) || 'core';
         if (draft && draft.lessonCode === code && draftMode === state.activeMode) {
-          state.audioDone = Boolean(draft.audioDone);
+          state.audioDone = Boolean(draft.audioDone || serverAudio);
           state.answers = Array.isArray(draft.answers) ? draft.answers : [];
           state.quizIndex = (typeof draft.quizIndex === 'number' && draft.quizIndex >= 0)
             ? draft.quizIndex
             : state.answers.length;
         } else {
-          state.audioDone = Boolean(state.data && state.data.currentLesson && state.data.currentLesson.audio_done);
+          state.audioDone = serverAudio;
           state.answers = [];
           state.quizIndex = 0;
         }
@@ -3938,7 +4022,8 @@
         el.primerNotebookLmBtn.href = state.data.primerNotebookUrl || state.data.notebookUrl || 'https://notebooklm.google.com/';
         const primerSaved = readJsonStorage(STORAGE_KEYS.REMEDIATION, {});
         const pCode = (lesson && lesson.code) || 'primer';
-        el.primerAudioDoneCheckbox.checked = Boolean(primerSaved[pCode] && primerSaved[pCode].primerAudio);
+        const serverAudioMap = (state.data && state.data.studyFlags && state.data.studyFlags.audioDone) || {};
+        el.primerAudioDoneCheckbox.checked = Boolean(serverAudioMap[pCode] || (primerSaved[pCode] && primerSaved[pCode].primerAudio));
 
         updateTheoryButton(el.openPrimerTheoryBtn, lesson && lesson.studyMaterial, 'Read Primer Theory');
         renderMediaList(el.primerMediaList, el.primerMediaSection, sp.mediaRecommendations, updatePrimerMediaGate);
@@ -3949,9 +4034,15 @@
         return String((item && (item.url || item.title)) || '').trim();
       }
 
+      function getMergedMediaWatched() {
+        const serverMap = (state.data && state.data.studyFlags && state.data.studyFlags.mediaWatched) || {};
+        const localMap = readJsonStorage(STORAGE_KEYS.MEDIA_WATCHED, {});
+        return Object.assign({}, localMap, serverMap);
+      }
+
       function getMediaWatchStats(items) {
         const list = Array.isArray(items) ? items : [];
-        const saved = readJsonStorage(STORAGE_KEYS.MEDIA_WATCHED, {});
+        const saved = getMergedMediaWatched();
         let watched = 0;
         for (let i = 0; i < list.length; i++) {
           const k = mediaItemKey(list[i]);
@@ -3970,6 +4061,7 @@
           delete saved[k];
         }
         writeJsonStorage(STORAGE_KEYS.MEDIA_WATCHED, saved);
+        syncStudyFlag('mediaWatched', k, isWatched);
       }
 
       function updateCoreMediaGate() {
@@ -4042,7 +4134,7 @@
           return;
         }
         sectionEl.classList.remove('hidden');
-        const savedWatched = readJsonStorage(STORAGE_KEYS.MEDIA_WATCHED, {});
+        const savedWatched = getMergedMediaWatched();
         items.forEach(function (item) {
           const ytId = extractYoutubeId(item.url);
           const key = mediaItemKey(item);
@@ -4150,7 +4242,8 @@
           return;
         }
         el.newsEmptyMsg.classList.add('hidden');
-        const readMap = readJsonStorage(STORAGE_KEYS.NEWS_READ, {});
+        const serverNewsRead = (state.data && state.data.studyFlags && state.data.studyFlags.newsRead) || {};
+        const readMap = Object.assign({}, readJsonStorage(STORAGE_KEYS.NEWS_READ, {}), serverNewsRead);
 
         items.forEach(function (item, idx) {
           const itemId = String(item.id || item.code || ('news-' + idx));
@@ -4207,6 +4300,7 @@
             readMap[itemId] = !readMap[itemId];
             writeJsonStorage(STORAGE_KEYS.NEWS_READ, readMap);
             updateReadBtn();
+            syncStudyFlag('newsRead', itemId, readMap[itemId]);
           });
           actions.appendChild(readBtn);
 
@@ -4482,6 +4576,8 @@
 
         if (!navigator.onLine) {
           queuePayload(payload);
+          el.finishSessionBtn.disabled = false;
+          el.finishSessionBtn.textContent = 'Finish Session & Sync';
           showBanner('Offline: session queued locally and will sync when online.', 'warn');
           showView('chapter');
           return;
@@ -4493,9 +4589,13 @@
           localStorage.removeItem(STORAGE_KEYS.DRAFT_STATE);
           state.answers = [];
           state.quizIndex = 0;
-          if (res.missedBankCount !== undefined) state.data.missedBank.count = res.missedBankCount;
-          if (res.stickingPointCount !== undefined) state.data.stickingPoints.count = res.stickingPointCount;
-          if (res.habits) state.data.habits = res.habits;
+          if (res.studySnapshot) {
+            applyStudySnapshot(res.studySnapshot);
+          } else {
+            if (res.missedBankCount !== undefined) state.data.missedBank.count = res.missedBankCount;
+            if (res.stickingPointCount !== undefined) state.data.stickingPoints.count = res.stickingPointCount;
+            if (res.habits) state.data.habits = res.habits;
+          }
           writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
           renderAll();
           showBanner('Synced to Daily Routines Streaks!', 'success');
@@ -4504,6 +4604,9 @@
           queuePayload(payload);
           showBanner('Sync failed (' + err.message + '). Queued locally to retry.', 'warn');
           showView('chapter');
+        } finally {
+          el.finishSessionBtn.disabled = false;
+          el.finishSessionBtn.textContent = state.apiUrl ? 'Finish Session & Sync' : 'Finish Demo Session';
         }
       }
 
@@ -4552,6 +4655,11 @@
       el.audioDoneCheckbox.addEventListener('change', function () {
         state.audioDone = el.audioDoneCheckbox.checked;
         saveDraft();
+        const lesson = selectedCoreLesson();
+        if (lesson && lesson.code) {
+          lesson.audio_done = state.audioDone;
+          syncStudyFlag('audioDone', lesson.code, state.audioDone, lesson.rowIndex || 0);
+        }
       });
 
       el.missedBankDrillBtn.addEventListener('click', function () {
@@ -4655,12 +4763,15 @@
             if (!res || !res.ok) throw new Error((res && res.error) || 'Update failed');
             mb.syncStatus = res.missedBankSyncStatus || nextStatus;
             if (res.missedBankNotebookUrl) mb.notebookUrl = res.missedBankNotebookUrl;
+            if (res.weakSpotsDocUrl) mb.docUrl = res.weakSpotsDocUrl;
             writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
             renderRemediation(selectedCoreLesson());
             showBanner(
-              mb.syncStatus === 'SYNCED'
-                ? 'Marked Missed Bank as pushed to NotebookLM.'
-                : 'Compiled Missed Bank queued in Gemini_Updated_Data for Gemini push!',
+              res.weakSpotsDocUrl
+                ? 'Weak-Spots Google Doc updated! In NotebookLM, click the [Weak-Spots] source → Sync with Google Drive.'
+                : (mb.syncStatus === 'SYNCED'
+                    ? 'Marked Missed Bank as pushed to NotebookLM.'
+                    : 'Compiled Missed Bank queued in Gemini_Updated_Data for Gemini push!'),
               'success'
             );
           } catch (err) {
@@ -4676,6 +4787,7 @@
         const code = currentLessonCode() || 'primer';
         saved[code] = Object.assign({}, saved[code], { primerAudio: el.primerAudioDoneCheckbox.checked });
         writeJsonStorage(STORAGE_KEYS.REMEDIATION, saved);
+        syncStudyFlag('audioDone', code, el.primerAudioDoneCheckbox.checked);
       });
       el.domainStudyBtn.addEventListener('click', function () { setDomain('study'); });
       el.domainWorkoutBtn.addEventListener('click', function () { setDomain('workout'); });

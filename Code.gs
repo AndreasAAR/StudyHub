@@ -43,6 +43,7 @@ function doGet(e) {
     if (authErr) return jsonResponse_({ ok: false, error: authErr });
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
+    ensureStudyHubContractSynced_(ss);
     const snap = buildStudySnapshot_(ss);
     const managedCourses = readManagedCourses_(ss);
     const workout = readWorkoutState_(ss);
@@ -210,6 +211,7 @@ function dispatchPost_(ss, payload, now, todayIso) {
     const nbUrl = resolveNotebookUrl_(gemini.Pillar_Notebook_URLs, activeArc, sprintNow.currentLesson, gemini.Active_Book_Pipeline);
     const missedNb = resolveMissedBankNotebookUrl_(sprintNow.missedBankItems, gemini, activeArc, nbUrl);
     const brief = buildMissedBankBrief_(activeArc, sprintNow.missedBankItems, sprintNow.missedBankQuestions, missedNb);
+    const docUrl = syncWeakSpotsDoc_(brief.markdown);
     const status = payload.markSynced ? 'SYNCED' : 'PENDING_PUSH';
     writeMissedBankQueueRow_(ss, {
       todayIso: todayIso,
@@ -218,12 +220,14 @@ function dispatchPost_(ss, payload, now, todayIso) {
       openCount: sprintNow.missedBankCount,
       fingerprint: brief.fingerprint,
       targetNotebookUrl: missedNb,
+      weakSpotsDocUrl: docUrl,
       compiledSourceText: brief.markdown,
     });
     return {
       ok: true,
       missedBankSyncStatus: status,
       missedBankNotebookUrl: missedNb,
+      weakSpotsDocUrl: docUrl,
       savedAt: now.toISOString(),
     };
   }
@@ -1465,6 +1469,7 @@ function buildStudySnapshot_(ss) {
       items: sprint.missedBankItems,
       questions: sprint.missedBankQuestions,
       notebookUrl: missedNotebookUrl,
+      docUrl: PropertiesService.getScriptProperties().getProperty('WEAK_SPOTS_DOC_URL') || '',
       briefMarkdown: missedBrief.markdown,
       fingerprint: missedBrief.fingerprint,
       syncStatus: missedSyncState.status,
@@ -1685,8 +1690,63 @@ const STUDYHUB_CONTRACT = {
   ],
 };
 
+function syncWeakSpotsDoc_(markdown) {
+  if (typeof DocumentApp === 'undefined') return '';
+  const props = PropertiesService.getScriptProperties();
+  let docId = props.getProperty('WEAK_SPOTS_DOC_ID') || '';
+  let doc = null;
+  if (docId) {
+    try {
+      doc = DocumentApp.openById(docId);
+    } catch (_) {
+      doc = null;
+    }
+  }
+  if (!doc) {
+    doc = DocumentApp.create('[Weak-Spots] StudyHub Missed Bank');
+    docId = doc.getId();
+    props.setProperty('WEAK_SPOTS_DOC_ID', docId);
+  }
+  const body = doc.getBody();
+  body.clear();
+  body.setText(markdown || 'No open missed questions right now.');
+  doc.saveAndClose();
+  const url = doc.getUrl();
+  props.setProperty('WEAK_SPOTS_DOC_URL', url);
+  return url;
+}
+
+function ensureStudyHubContractSynced_(ss) {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('CONTRACT_SYNCED_VERSION') === STUDYHUB_CONTRACT.version) return;
+  try {
+    const geminiSheet = getAllowedSheet_(ss, ALLOWED_TABS.GEMINI_UPDATED_DATA);
+    if (geminiSheet) {
+      const rows = geminiSheet.getDataRange().getValues();
+      const contractJson = JSON.stringify(STUDYHUB_CONTRACT);
+      let found = false;
+      for (let r = 0; r < rows.length; r++) {
+        if (String(rows[r][0] || '').trim() === 'StudyHub_Contract') {
+          geminiSheet.getRange(r + 1, 2).setValue(contractJson);
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        geminiSheet.appendRow(['StudyHub_Contract', contractJson, '[Owner: Standard_Study]']);
+      }
+    }
+    props.setProperty('CONTRACT_SYNCED_VERSION', STUDYHUB_CONTRACT.version);
+  } catch (_) {}
+}
+
 function setupStudyHubTabs() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
+  setupStudyHubTabsForSpreadsheet_(ss);
+  PropertiesService.getScriptProperties().setProperty('CONTRACT_SYNCED_VERSION', STUDYHUB_CONTRACT.version);
+}
+
+function setupStudyHubTabsForSpreadsheet_(ss) {
 
   // 1. Ensure Sprint_Lessons_Log has Lesson_Code & Study_Material columns
   const sprintSheet = getAllowedSheet_(ss, ALLOWED_TABS.SPRINT_LESSONS_LOG);
