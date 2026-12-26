@@ -43,71 +43,34 @@ function doGet(e) {
     if (authErr) return jsonResponse_({ ok: false, error: authErr });
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const gemini = readGeminiStandardStudy_(ss);
-    const activeArc = normalizeActiveArc_(gemini.Active_Study_Arc);
-    const activeBookPipeline = formatBookPipeline_(gemini.Active_Book_Pipeline);
-    const sprint = readSprintLessons_(ss, activeArc);
-    const habits = readStreakGoals_(ss);
-
-    const progressPct = computeArcProgressPct_(activeArc, gemini, sprint);
-    const notebookUrl = resolveNotebookUrl_(gemini.Pillar_Notebook_URLs, activeArc, sprint.currentLesson, gemini.Active_Book_Pipeline);
-    if (sprint.currentLesson && !sprint.currentLesson.notebookUrl) {
-      sprint.currentLesson.notebookUrl = notebookUrl;
-    }
-    if (Array.isArray(sprint.pendingLessons)) {
-      sprint.pendingLessons.forEach(function (item) {
-        if (!item.notebookUrl) {
-          item.notebookUrl = resolveNotebookUrl_(gemini.Pillar_Notebook_URLs, activeArc, item, gemini.Active_Book_Pipeline);
-        } else {
-          item.notebookUrl = normalizeNotebookUrl_(item.notebookUrl);
-        }
-      });
-    }
-    const missedNotebookUrl = resolveMissedBankNotebookUrl_(sprint.missedBankItems, gemini, activeArc, notebookUrl);
-    const missedBrief = buildMissedBankBrief_(activeArc, sprint.missedBankItems, sprint.missedBankQuestions, missedNotebookUrl);
-    const missedSyncState = readMissedBankSyncState_(gemini, missedBrief.fingerprint);
-    const studioCheckoffs = readStudioCheckoffs_();
-    const shortPrimers = readShortPrimers_(ss, gemini);
+    const snap = buildStudySnapshot_(ss);
     const managedCourses = readManagedCourses_(ss);
     const workout = readWorkoutState_(ss);
-    const newsItems = parseNewsDigest_(gemini);
-    const combinedNews = newsItems.length > 0 ? newsItems : sprint.newsItems;
 
     return jsonResponse_({
       ok: true,
-      activeArc: activeArc,
-      activeBookPipeline: activeBookPipeline,
-      progressPct: progressPct,
-      visualRotationIndex: resolveVisualRotation_(gemini.Visual_Rotation_Index),
-      currentLesson: sprint.currentLesson,
-      pendingLessons: sprint.pendingLessons,
-      projectLessons: sprint.projectLessons,
-      quizQuestions: sprint.quizQuestions,
-      missedBank: {
-        count: sprint.missedBankCount,
-        items: sprint.missedBankItems,
-        questions: sprint.missedBankQuestions,
-        notebookUrl: missedNotebookUrl,
-        briefMarkdown: missedBrief.markdown,
-        fingerprint: missedBrief.fingerprint,
-        syncStatus: missedSyncState.status,
-        syncedAt: missedSyncState.syncedAt,
-      },
-      studioCheckoffs: studioCheckoffs,
-      stickingPoints: {
-        count: sprint.stickingPointCount,
-        items: sprint.stickingPointItems,
-      },
-      notebookUrl: notebookUrl,
-      primerNotebookUrl: normalizeNotebookUrl_((shortPrimers.lesson && shortPrimers.lesson.notebookUrl) || resolveUrlByKey_(firstValidUrlSource_([gemini.Primer_Notebook_URL, gemini.Pillar_Notebook_URLs]), ['primer', 'primers', 'short_primers'], notebookUrl)),
-      newsNotebookUrl: normalizeNotebookUrl_(resolveUrlByKey_(firstValidUrlSource_([gemini.News_Notebook_URL, gemini.News_Rollup_Notebook_URL, gemini.Pillar_Notebook_URLs]), ['news', 'tech_news', 'news_pulse', 'rollup'], notebookUrl)),
-      mediaSlot: resolveMediaSlot_(gemini),
-      mediaRecommendations: parseMediaList_(gemini.Study_Media_Recommendations || gemini.Cadence_O_Reilly_Media),
+      activeArc: snap.activeArc,
+      activeBookPipeline: snap.activeBookPipeline,
+      progressPct: snap.progressPct,
+      visualRotationIndex: snap.visualRotationIndex,
+      currentLesson: snap.currentLesson,
+      pendingLessons: snap.pendingLessons,
+      projectLessons: snap.projectLessons,
+      quizQuestions: snap.quizQuestions,
+      missedBank: snap.missedBank,
+      studioCheckoffs: snap.studioCheckoffs,
+      studyFlags: snap.studyFlags,
+      stickingPoints: snap.stickingPoints,
+      notebookUrl: snap.notebookUrl,
+      primerNotebookUrl: snap.primerNotebookUrl,
+      newsNotebookUrl: snap.newsNotebookUrl,
+      mediaSlot: snap.mediaSlot,
+      mediaRecommendations: snap.mediaRecommendations,
       managedCourses: managedCourses,
-      shortPrimers: shortPrimers,
+      shortPrimers: snap.shortPrimers,
       workout: workout,
-      newsDigest: combinedNews,
-      habits: habits,
+      newsDigest: snap.newsDigest,
+      habits: snap.habits,
       serverTime: new Date().toISOString(),
     });
   } catch (err) {
@@ -143,6 +106,8 @@ function doPost(e) {
         deduplicated: true,
         habits: readStreakGoals_(ss),
         workout: readWorkoutState_(ss),
+        studioCheckoffs: readStudioCheckoffs_(),
+        studyFlags: readStudyFlags_(),
         savedAt: now.toISOString(),
       });
     }
@@ -231,6 +196,11 @@ function dispatchPost_(ss, payload, now, todayIso) {
   if (payload.action === 'save_studio_checkoffs') {
     const checkoffs = saveStudioCheckoffs_(payload, now);
     return { ok: true, studioCheckoffs: checkoffs, savedAt: now.toISOString() };
+  }
+
+  if (payload.action === 'save_study_flag') {
+    const studyFlags = saveStudyFlag_(ss, payload, now);
+    return { ok: true, studyFlags: studyFlags, savedAt: now.toISOString() };
   }
 
   if (payload.action === 'queue_missed_bank_push') {
@@ -323,14 +293,17 @@ function dispatchPost_(ss, payload, now, todayIso) {
     } catch (_) {}
   }
 
+  const studySnapshot = buildStudySnapshot_(ss);
+
   return {
     ok: true,
     passed: passed,
     scorePct: scorePct,
     missedAdded: logResult.missedAdded,
-    missedBankCount: sprintAfter.missedBankCount,
-    stickingPointCount: sprintAfter.stickingPointCount,
+    missedBankCount: studySnapshot.missedBank.count,
+    stickingPointCount: studySnapshot.stickingPoints.count,
     habits: habits,
+    studySnapshot: studySnapshot,
     savedAt: now.toISOString(),
   };
 }
@@ -1397,6 +1370,123 @@ function saveStudioCheckoffs_(payload, now) {
   return map;
 }
 
+function readStudyFlags_() {
+  const props = PropertiesService.getScriptProperties();
+  const empty = { audioDone: {}, mediaWatched: {}, newsRead: {} };
+  try {
+    const parsed = JSON.parse(props.getProperty('STUDY_FLAGS') || '{}');
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return {
+        audioDone: (parsed.audioDone && typeof parsed.audioDone === 'object') ? parsed.audioDone : {},
+        mediaWatched: (parsed.mediaWatched && typeof parsed.mediaWatched === 'object') ? parsed.mediaWatched : {},
+        newsRead: (parsed.newsRead && typeof parsed.newsRead === 'object') ? parsed.newsRead : {},
+      };
+    }
+  } catch (_) {}
+  return empty;
+}
+
+function saveStudyFlag_(ss, payload, now) {
+  const props = PropertiesService.getScriptProperties();
+  const flags = readStudyFlags_();
+  const kind = String((payload && payload.kind) || '').trim();
+  const key = String((payload && payload.key) || '').trim();
+  const val = Boolean(payload && payload.value);
+  if ((kind === 'audioDone' || kind === 'mediaWatched' || kind === 'newsRead') && key) {
+    const bucket = flags[kind];
+    if (val) bucket[key] = true;
+    else delete bucket[key];
+    const keys = Object.keys(bucket);
+    while (keys.length > 80) {
+      delete bucket[keys.shift()];
+    }
+    props.setProperty('STUDY_FLAGS', JSON.stringify(flags));
+  }
+  if (kind === 'audioDone' && Number(payload && payload.rowIndex) >= 2) {
+    try {
+      const sheet = getAllowedSheet_(ss, ALLOWED_TABS.SPRINT_LESSONS_LOG);
+      if (sheet) {
+        const headers = sheet.getDataRange().getValues()[0];
+        const colAudio = findCol_(headers, ['audio_done', 'audio', 'listened']);
+        if (colAudio >= 0) {
+          sheet.getRange(Number(payload.rowIndex), colAudio + 1).setValue(val ? 'TRUE' : 'FALSE');
+        }
+      }
+    } catch (_) {}
+  }
+  return flags;
+}
+
+function buildStudySnapshot_(ss) {
+  const gemini = readGeminiStandardStudy_(ss);
+  const activeArc = normalizeActiveArc_(gemini.Active_Study_Arc);
+  const activeBookPipeline = formatBookPipeline_(gemini.Active_Book_Pipeline);
+  const sprint = readSprintLessons_(ss, activeArc);
+  const habits = readStreakGoals_(ss);
+  const studyFlags = readStudyFlags_();
+  const studioCheckoffs = readStudioCheckoffs_();
+
+  const progressPct = computeArcProgressPct_(activeArc, gemini, sprint);
+  const notebookUrl = resolveNotebookUrl_(gemini.Pillar_Notebook_URLs, activeArc, sprint.currentLesson, gemini.Active_Book_Pipeline);
+  if (sprint.currentLesson) {
+    if (!sprint.currentLesson.notebookUrl) sprint.currentLesson.notebookUrl = notebookUrl;
+    else sprint.currentLesson.notebookUrl = normalizeNotebookUrl_(sprint.currentLesson.notebookUrl);
+    if (studyFlags.audioDone[sprint.currentLesson.code]) sprint.currentLesson.audio_done = true;
+  }
+  if (Array.isArray(sprint.pendingLessons)) {
+    sprint.pendingLessons.forEach(function (item) {
+      if (!item.notebookUrl) {
+        item.notebookUrl = resolveNotebookUrl_(gemini.Pillar_Notebook_URLs, activeArc, item, gemini.Active_Book_Pipeline);
+      } else {
+        item.notebookUrl = normalizeNotebookUrl_(item.notebookUrl);
+      }
+      if (studyFlags.audioDone[item.code]) item.audio_done = true;
+    });
+  }
+
+  const missedNotebookUrl = resolveMissedBankNotebookUrl_(sprint.missedBankItems, gemini, activeArc, notebookUrl);
+  const missedBrief = buildMissedBankBrief_(activeArc, sprint.missedBankItems, sprint.missedBankQuestions, missedNotebookUrl);
+  const missedSyncState = readMissedBankSyncState_(gemini, missedBrief.fingerprint);
+  const shortPrimers = readShortPrimers_(ss, gemini);
+  const newsItems = parseNewsDigest_(gemini);
+  const combinedNews = newsItems.length > 0 ? newsItems : sprint.newsItems;
+
+  return {
+    activeArc: activeArc,
+    activeBookPipeline: activeBookPipeline,
+    progressPct: progressPct,
+    visualRotationIndex: resolveVisualRotation_(gemini.Visual_Rotation_Index),
+    currentLesson: sprint.currentLesson,
+    pendingLessons: sprint.pendingLessons,
+    projectLessons: sprint.projectLessons,
+    quizQuestions: sprint.quizQuestions,
+    missedBank: {
+      count: sprint.missedBankCount,
+      items: sprint.missedBankItems,
+      questions: sprint.missedBankQuestions,
+      notebookUrl: missedNotebookUrl,
+      briefMarkdown: missedBrief.markdown,
+      fingerprint: missedBrief.fingerprint,
+      syncStatus: missedSyncState.status,
+      syncedAt: missedSyncState.syncedAt,
+    },
+    studioCheckoffs: studioCheckoffs,
+    studyFlags: studyFlags,
+    stickingPoints: {
+      count: sprint.stickingPointCount,
+      items: sprint.stickingPointItems,
+    },
+    notebookUrl: notebookUrl,
+    primerNotebookUrl: normalizeNotebookUrl_((shortPrimers.lesson && shortPrimers.lesson.notebookUrl) || resolveUrlByKey_(firstValidUrlSource_([gemini.Primer_Notebook_URL, gemini.Pillar_Notebook_URLs]), ['primer', 'primers', 'short_primers'], 'https://notebooklm.google.com/')),
+    newsNotebookUrl: normalizeNotebookUrl_(resolveUrlByKey_(firstValidUrlSource_([gemini.News_Notebook_URL, gemini.News_Rollup_Notebook_URL, gemini.Pillar_Notebook_URLs]), ['news', 'tech_news', 'news_pulse', 'rollup'], 'https://notebooklm.google.com/')),
+    mediaSlot: resolveMediaSlot_(gemini),
+    mediaRecommendations: parseMediaList_(gemini.Study_Media_Recommendations || gemini.Cadence_O_Reilly_Media),
+    shortPrimers: shortPrimers,
+    newsDigest: combinedNews,
+    habits: habits,
+  };
+}
+
 function resolveUrlByKey_(rawUrls, keys, fallback) {
   if (!rawUrls) return fallback || 'https://notebooklm.google.com/';
   const s = String(rawUrls).trim();
@@ -1641,6 +1731,8 @@ function setupStudyHubTabs() {
       ['Study_Media_Recommendations', '[]', '[Owner: Standard_Study]'],
       ['Primer_Media_Recommendations', '[]', '[Owner: Standard_Study]'],
       ['Tech_News_Digest', '[]', '[Owner: Standard_Study]'],
+      ['Primer_Notebook_URL', '', '[Owner: Standard_Study]'],
+      ['News_Notebook_URL', '', '[Owner: Standard_Study]'],
       ['StudyHub_Contract', JSON.stringify(STUDYHUB_CONTRACT), '[Owner: Standard_Study]'],
     ];
     requiredKeys.forEach(function (entry) {
