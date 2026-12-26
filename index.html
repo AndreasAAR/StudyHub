@@ -963,10 +963,6 @@
             <input type="checkbox" id="weakAudioCheckbox" />
             <span class="checkbox-label">🎧 Weak-Spot Audio (NotebookLM)</span>
           </label>
-          <label class="checkbox-row" for="remediationSlidesCheckbox">
-            <input type="checkbox" id="remediationSlidesCheckbox" />
-            <span class="checkbox-label">📑 NotebookLM Slides</span>
-          </label>
           <a class="btn btn-secondary hidden" id="remediationLinkBtn" href="#" target="_blank" rel="noopener noreferrer">
             Open External Resource ↗
           </a>
@@ -1650,7 +1646,6 @@
         studioDrillMissedBtn: document.getElementById('studioDrillMissedBtn'),
         queueMissedPushBtn: document.getElementById('queueMissedPushBtn'),
         remediationComicCheckbox: document.getElementById('remediationComicCheckbox'),
-        remediationSlidesCheckbox: document.getElementById('remediationSlidesCheckbox'),
         remediationVideoCheckbox: document.getElementById('remediationVideoCheckbox'),
         weakAudioCheckbox: document.getElementById('weakAudioCheckbox'),
         remediationLinkBtn: document.getElementById('remediationLinkBtn'),
@@ -2612,12 +2607,13 @@
           ? weekObj.pattern
           : (Array.isArray(w.weekPattern) && w.weekPattern.length === 3 ? w.weekPattern : ['A', 'B', 'A']);
 
+        const maxSlotLen = Math.max(pattern.length, sessions.length, state.workoutSlotIdx === 3 ? 4 : 3);
         const draft = readJsonStorage(STORAGE_KEYS.WORKOUT_DRAFT, null);
         if (!preferredDay && weekObj && weekObj.isCurrentWeek && !isViewingFinishedSlot(weekObj) && hasActiveWorkoutDraft(draft)) {
           state.workoutDay = draft.day;
-          if (typeof draft.slotIdx === 'number' && draft.slotIdx >= sessions.length && draft.slotIdx < pattern.length) {
+          if (typeof draft.slotIdx === 'number' && draft.slotIdx >= sessions.length && draft.slotIdx < maxSlotLen) {
             state.workoutSlotIdx = draft.slotIdx;
-          } else if (sessions.length < pattern.length) {
+          } else if (sessions.length < maxSlotLen) {
             state.workoutSlotIdx = sessions.length;
           }
           state.workoutEditingLogRow = null;
@@ -2636,15 +2632,20 @@
           state.workoutEditingLogRow = null;
           state.workoutExercises = hydrateExercisesForSlot(w, state.workoutDay, null);
         } else {
-          if (typeof state.workoutSlotIdx !== 'number' || state.workoutSlotIdx < 0 || state.workoutSlotIdx >= pattern.length) {
+          if (typeof state.workoutSlotIdx !== 'number' || state.workoutSlotIdx < 0 || state.workoutSlotIdx >= maxSlotLen) {
             if (weekObj && !weekObj.isCurrentWeek) {
               state.workoutSlotIdx = sessions.length > 0 ? (sessions.length - 1) : 0;
             } else {
-              state.workoutSlotIdx = Math.min(sessions.length, pattern.length - 1);
+              state.workoutSlotIdx = Math.min(sessions.length, Math.max(pattern.length, sessions.length) - 1);
             }
           }
           const savedSession = state.workoutSlotIdx < sessions.length ? sessions[state.workoutSlotIdx] : null;
-          state.workoutDay = savedSession ? savedSession.day : (pattern[state.workoutSlotIdx] || w.nextDay || 'A');
+          const prevDay = sessions.length > 0 ? sessions[sessions.length - 1].day : pattern[2];
+          const bonusDay = prevDay === 'A' ? 'B' : 'A';
+          const fallbackDay = state.workoutSlotIdx === 3
+            ? bonusDay
+            : (pattern[state.workoutSlotIdx] || w.nextDay || 'A');
+          state.workoutDay = savedSession ? savedSession.day : fallbackDay;
           state.workoutEditingLogRow = savedSession ? (savedSession.rowIndex || null) : null;
           state.workoutExercises = hydrateExercisesForSlot(w, state.workoutDay, savedSession);
         }
@@ -2712,8 +2713,13 @@
         w.sessionsThisWeek = w.weekSessions.length;
         w.lastDay = day;
         w.lastDate = today;
-        const pattern = Array.isArray(w.weekPattern) && w.weekPattern.length === 3 ? w.weekPattern : ['A', 'B', 'A'];
-        w.nextDay = pattern[Math.min(w.sessionsThisWeek, 2)];
+        w.nextDay = day === 'A' ? 'B' : 'A';
+        w.nextWeekStartDay = w.nextDay;
+        w.bonusDay = w.nextDay;
+        if (w.sessionsThisWeek === 3 || w.sessionsThisWeek === 4) {
+          const maxF = w.maxFreezes || 3;
+          w.freezes = Math.min(maxF, (w.freezes !== undefined ? Number(w.freezes) : 2) + 1);
+        }
         if (Array.isArray(w.recentWeeks) && w.recentWeeks.length > 0) {
           const cur = w.recentWeeks[w.recentWeeks.length - 1];
           if (cur && cur.isCurrentWeek) {
@@ -2799,10 +2805,26 @@
         }
 
         el.workoutTitle.textContent = 'Workout ' + state.workoutDay + ' · ' + patternLabel;
-        el.workoutWeekMetric.textContent = sessionsCount + '/' + (w.weeklyGoal || 3);
+        const goal = w.weeklyGoal || 3;
+        if (sessionsCount >= 4) {
+          el.workoutWeekMetric.textContent = sessionsCount + '/' + goal + ' 🔥';
+          el.workoutWeekMetric.style.color = 'var(--accent)';
+        } else if (sessionsCount === 3) {
+          el.workoutWeekMetric.textContent = sessionsCount + '/' + goal + ' ✓';
+          el.workoutWeekMetric.style.color = 'var(--success)';
+        } else if (sessionsCount === 2) {
+          el.workoutWeekMetric.textContent = sessionsCount + '/' + goal + ' 😌';
+          el.workoutWeekMetric.style.color = '#86efac';
+        } else if (sessionsCount === 1) {
+          el.workoutWeekMetric.textContent = sessionsCount + '/' + goal;
+          el.workoutWeekMetric.style.color = 'var(--warn)';
+        } else {
+          el.workoutWeekMetric.textContent = '0/' + goal;
+          el.workoutWeekMetric.style.color = '';
+        }
         const curSessions = w.sessionsThisWeek || 0;
-        if (curSessions > 0 && curSessions < streakFloor) {
-          el.workoutStreakMetric.textContent = (w.streak || 0) + 'w (' + curSessions + '/' + streakFloor + ')';
+        if (curSessions === 1) {
+          el.workoutStreakMetric.textContent = (w.streak || 0) + 'w (safe)';
           el.workoutStreakMetric.style.color = 'var(--warn)';
         } else if (curSessions >= streakFloor) {
           el.workoutStreakMetric.textContent = (w.streak || 0) + 'w ✓';
@@ -2837,13 +2859,17 @@
           el.workoutTitle.textContent = 'Workout ' + state.workoutDay + ' · ' + patternLabel + restCue;
         }
 
-        // Render 3-slot Weekly Strip (finished slots stay green + locked on tap; unfinished slots unlocked on current week)
-        const selectedIdx = (typeof state.workoutSlotIdx === 'number' && state.workoutSlotIdx >= 0 && state.workoutSlotIdx < pattern.length)
+        // Render 3-slot (or 4-slot when Bonus 4th is active/logged) Weekly Strip
+        const lastWkDay = weekLogs.length > 0 ? weekLogs[weekLogs.length - 1].day : '';
+        const bonusDay = lastWkDay ? (lastWkDay === 'A' ? 'B' : 'A') : (pattern[2] === 'A' ? 'B' : 'A');
+        const showBonusSlot = sessionsCount >= 4 || (isCurrentWeek && state.workoutSlotIdx === 3);
+        const displayPattern = showBonusSlot ? pattern.concat([bonusDay]) : pattern.slice();
+        const selectedIdx = (typeof state.workoutSlotIdx === 'number' && state.workoutSlotIdx >= 0 && state.workoutSlotIdx < displayPattern.length)
           ? state.workoutSlotIdx
-          : Math.min(sessionsCount, pattern.length - 1);
+          : Math.min(sessionsCount, displayPattern.length - 1);
 
         el.workoutWeekStrip.innerHTML = '';
-        pattern.forEach(function (slotDay, idx) {
+        displayPattern.forEach(function (slotDay, idx) {
           const savedSession = idx < weekLogs.length ? weekLogs[idx] : null;
           const isDone = Boolean(savedSession);
           const targetDay = isDone ? savedSession.day : slotDay;
@@ -2860,7 +2886,8 @@
             }
           }
           const doneTag = isDone && savedSession.date ? (' · ' + fmtShortDate(savedSession.date)) : '';
-          pill.textContent = (isDone ? '✓ ' : '') + (idx + 1) + ': ' + targetDay + doneTag;
+          const bonusPrefix = idx === 3 && !isDone ? '+ ' : '';
+          pill.textContent = (isDone ? '✓ ' : bonusPrefix) + (idx + 1) + ': ' + targetDay + doneTag;
           pill.addEventListener('click', function () {
             state.workoutSlotIdx = idx;
             state.workoutDay = targetDay;
@@ -2881,13 +2908,15 @@
         const viewingDone = isViewingFinishedSlot(weekObj);
         const isLocked = isCurrentWorkoutLocked(weekObj);
         const activeSession = viewingDone ? weekLogs[state.workoutSlotIdx] : null;
-        const activeLockKey = getActiveSlotLockKey(weekObj, state.workoutSlotIdx);
+        const nextWkStart = lastWkDay ? (lastWkDay === 'A' ? 'B' : 'A') : (pattern[2] === 'A' ? 'B' : 'A');
+        const nextWkSplit = nextWkStart === 'A' ? 'ABA' : 'BAB';
 
-        // Week status notice (New Week ready / Week complete / Archived week)
+        // Week status notice (clear 0 / 1 / 2 / 3 / 4 tier feedback + +4th Bonus launcher)
         if (el.workoutWeekNotice) {
           if (!isCurrentWeek) {
+            const wkTierTxt = (weekObj.tier && weekObj.tier.label) ? weekObj.tier.label : (sessionsCount + '/3 done');
             el.workoutWeekNotice.className = 'banner info';
-            el.workoutWeekNoticeText.textContent = '📅 Saved Week ' + (shortWkNum || weekObj.weekKey) + ' (' + sessionsCount + '/3 done) — exercises & done flags preserved.';
+            el.workoutWeekNoticeText.textContent = '📅 Saved Week ' + (shortWkNum || weekObj.weekKey) + ' (' + wkTierTxt + ') — exercises & done flags preserved.';
             el.workoutWeekNoticeBtn.textContent = 'This Week →';
             el.workoutWeekNoticeBtn.classList.remove('hidden');
             el.workoutWeekNoticeBtn.onclick = function () {
@@ -2899,16 +2928,47 @@
             };
           } else if (sessionsCount === 0) {
             el.workoutWeekNotice.className = 'banner info';
-            el.workoutWeekNoticeText.textContent = '✨ New Week ' + (shortWkNum ? ('(' + shortWkNum + ') ') : '') + '— 3 fresh unlocked sessions ready (' + patternLabel + '). Time to train!';
+            el.workoutWeekNoticeText.textContent = '✨ New Week ' + (shortWkNum ? ('(' + shortWkNum + ') ') : '') + '· ' + patternLabel + ' unlocked — 0 burns 1 ❄️ · 1 keeps streak · 2 moderate · 3 = +1 ❄️';
             el.workoutWeekNoticeBtn.classList.add('hidden');
             el.workoutWeekNoticeBtn.onclick = null;
-          } else if (sessionsCount >= (w.weeklyGoal || 3)) {
+          } else if (sessionsCount === 1) {
+            el.workoutWeekNotice.className = 'banner warn';
+            el.workoutWeekNoticeText.textContent = '💪 1/3 · Better than nothing — streak safe! 1 more for moderate week (+1w), 2 more for +1 ❄️.';
+            el.workoutWeekNoticeBtn.classList.add('hidden');
+            el.workoutWeekNoticeBtn.onclick = null;
+          } else if (sessionsCount === 2) {
+            el.workoutWeekNotice.className = 'banner info';
+            el.workoutWeekNoticeText.textContent = '😌 2/3 · Moderate / Rest week hit (+1w streak ✓) · Next week would start ' + nextWkStart + ' (' + nextWkSplit + '). 1 more for +1 ❄️!';
+            el.workoutWeekNoticeBtn.classList.add('hidden');
+            el.workoutWeekNoticeBtn.onclick = null;
+          } else if (sessionsCount === 3) {
             el.workoutWeekNotice.className = 'banner success';
-            el.workoutWeekNoticeText.textContent = '🏆 Week Complete (' + sessionsCount + '/3)! Saved — next week unlocks fresh on Monday.';
+            if (state.workoutSlotIdx === 3) {
+              el.workoutWeekNoticeText.textContent = '🔥 Bonus 4th Session (Day ' + bonusDay + ') active — finishing earns +2 ❄️ total & flips next week to ' + (bonusDay === 'A' ? 'B (BAB)' : 'A (ABA)') + '.';
+              el.workoutWeekNoticeBtn.classList.add('hidden');
+              el.workoutWeekNoticeBtn.onclick = null;
+            } else {
+              el.workoutWeekNoticeText.textContent = '🏆 3/3 · Full week (+1 ❄️)! Next week starts ' + nextWkStart + ' (' + nextWkSplit + ').';
+              el.workoutWeekNoticeBtn.textContent = '+ 4th Bonus (' + bonusDay + ')';
+              el.workoutWeekNoticeBtn.classList.remove('hidden');
+              el.workoutWeekNoticeBtn.onclick = function () {
+                state.workoutSlotIdx = 3;
+                state.workoutDay = bonusDay;
+                state.workoutUnlockedKey = '';
+                state.workoutEditingLogRow = null;
+                localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
+                state.workoutExercises = hydrateExercisesForSlot(w, bonusDay, null);
+                state.workoutFormCheck = null;
+                ensureWorkoutFormCheck(true);
+                saveUiState();
+                renderWorkoutView();
+              };
+            }
+          } else {
+            el.workoutWeekNotice.className = 'banner success';
+            el.workoutWeekNoticeText.textContent = '🔥 ' + sessionsCount + '/3 · Bonus week (+2 ❄️)! Ended on ' + lastWkDay + ' → Next week starts ' + nextWkStart + ' (' + nextWkSplit + ').';
             el.workoutWeekNoticeBtn.classList.add('hidden');
             el.workoutWeekNoticeBtn.onclick = null;
-          } else {
-            el.workoutWeekNotice.classList.add('hidden');
           }
         }
 
@@ -3536,7 +3596,6 @@
         const localMap = readJsonStorage(STORAGE_KEYS.REMEDIATION, {});
         const entry = Object.assign({}, localMap[scope] || {}, serverMap[scope] || {});
         el.remediationComicCheckbox.checked = Boolean(entry.comic);
-        el.remediationSlidesCheckbox.checked = Boolean(entry.slides);
         el.remediationVideoCheckbox.checked = Boolean(entry.video);
         el.weakAudioCheckbox.checked = Boolean(entry.weakAudio);
         if (lesson && lesson.remediationUrl) {
@@ -4503,7 +4562,6 @@
         startQuiz(false);
       });
       el.remediationComicCheckbox.addEventListener('change', saveRemediationState);
-      el.remediationSlidesCheckbox.addEventListener('change', saveRemediationState);
       el.remediationVideoCheckbox.addEventListener('change', saveRemediationState);
       el.weakAudioCheckbox.addEventListener('change', saveRemediationState);
       async function saveRemediationState() {
@@ -4511,7 +4569,6 @@
         const scope = studioCheckoffScope(lesson);
         const vals = {
           comic: el.remediationComicCheckbox.checked,
-          slides: el.remediationSlidesCheckbox.checked,
           video: el.remediationVideoCheckbox.checked,
           weakAudio: el.weakAudioCheckbox.checked,
         };

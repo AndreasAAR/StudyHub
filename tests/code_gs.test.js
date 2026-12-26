@@ -1024,7 +1024,7 @@ test('missedBank compiles NotebookLM brief, queues Gemini push row, and persists
   assert.equal(sRes.ok, true);
   assert.equal(sRes.missedBankSyncStatus, 'SYNCED');
 
-  // Save Studio checkoffs (Comic, Video, Audio, Slides) and verify persistence on doGet
+  // Save Studio checkoffs (Comic, Video, Audio) and verify persistence on doGet
   const cRes = JSON.parse(
     ctx.doPost({
       postData: {
@@ -1035,7 +1035,6 @@ test('missedBank compiles NotebookLM brief, queues Gemini push row, and persists
           comic: true,
           video: true,
           weakAudio: false,
-          slides: true,
         }),
       },
     }).getContent()
@@ -1045,7 +1044,7 @@ test('missedBank compiles NotebookLM brief, queues Gemini push row, and persists
   assert.equal(get2.missedBank.syncStatus, 'SYNCED');
   assert.equal(get2.studioCheckoffs['missed_bank:' + get1.missedBank.fingerprint].comic, true);
   assert.equal(get2.studioCheckoffs['missed_bank:' + get1.missedBank.fingerprint].video, true);
-  assert.equal(get2.studioCheckoffs['missed_bank:' + get1.missedBank.fingerprint].slides, true);
+  assert.equal(get2.studioCheckoffs['missed_bank:' + get1.missedBank.fingerprint].weakAudio, false);
 });
 
 test('Book_Read_Arc routes missedBank to Book NotebookLM and passing a lesson auto-resolves its MISSED_BANK rows', () => {
@@ -1083,4 +1082,74 @@ test('Book_Read_Arc routes missedBank to Book NotebookLM and passing a lesson au
   assert.equal(passRes.ok, true);
   assert.equal(passRes.missedBankCount, 0);
   assert.equal(sheets.Sprint_Lessons_Log._rows[2][5], 'Resolved');
+});
+
+test('workout alternation chains from last logged day (ABA+B -> ABA, 2-day AB -> ABA), awards 3/4 freezes, and burns freeze on 0-session week', () => {
+  const sheets = defaultSheets();
+  sheets.Workout_Plan = createMockSheet([
+    ['Day', 'Order', 'Exercise', 'Sets', 'Reps', 'Weight_kg', 'Step_kg', 'Notes'],
+    ['A', 1, 'Squat', 3, 10, 80, 1, '8-16'],
+    ['B', 1, 'Bent row', 3, 12, 60, 1, '8-16'],
+  ]);
+  // Previous week (W50): 4 sessions A, B, A, B -> ended on B -> next week must start on A (ABA)!
+  sheets.Workout_Log = createMockSheet([
+    ['Timestamp', 'Day', 'Exercises_JSON', 'Notes'],
+    ['2026-12-07T10:00:00Z', 'A', '[]', ''],
+    ['2026-12-09T10:00:00Z', 'B', '[]', ''],
+    ['2026-12-11T10:00:00Z', 'A', '[]', ''],
+    ['2026-12-13T10:00:00Z', 'B', '[]', ''],
+  ]);
+  sheets.Workout_History = createMockSheet([['Timestamp', 'Week', 'Day', 'Exercise', 'Sets_Done', 'Reps', 'Weight_kg', 'Delta_kg']]);
+
+  // Simulate currently in W52 with W51 having 0 sessions (and last evaluated = W50) -> W51 burns 1 freeze (2 -> 1), streak stays 4
+  const props = {
+    STUDYHUB_TOKEN: 'secret-test-token',
+    WORKOUT_STREAK: '4',
+    WORKOUT_FREEZES: '2',
+    WORKOUT_LAST_EVALUATED_WEEK: '2026-W50',
+  };
+  const ctx = loadCodeGs(sheets, props);
+  ctx.Utilities.formatDate = (d) => {
+    const dt = d instanceof Date ? d : new Date(d);
+    const y = dt.getUTCFullYear();
+    const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(dt.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  // Evaluate in 2026-W52 (real clock is 2026-12-26 -> 2026-W52)
+  const get1 = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(get1.ok, true);
+  assert.equal(get1.workout.weekPatternMode, 'ABA'); // W50 ended on B -> starts on A!
+  assert.equal(get1.workout.freezes, 1); // 0-session W51 consumed 1 freeze (2 -> 1)
+  assert.equal(get1.workout.streak, 4); // streak preserved by freeze
+
+  // Log 4 sessions in current week (A, B, A, B): 2 -> streak 5; 3 -> freeze 2 (+1); 4 -> freeze 3 (+2 total)
+  const postDay = (day) => JSON.parse(
+    ctx.doPost({
+      postData: { contents: JSON.stringify({ token: 'secret-test-token', action: 'finish_workout', day, exercises: [] }) },
+    }).getContent()
+  );
+
+  const r1 = postDay('A');
+  assert.equal(r1.workout.weekTier.tier, 1);
+  assert.equal(r1.workout.streak, 4);
+  assert.equal(r1.workout.freezes, 1);
+
+  const r2 = postDay('B');
+  assert.equal(r2.workout.weekTier.tier, 2);
+  assert.equal(r2.workout.streak, 5);
+  assert.equal(r2.workout.freezes, 1);
+  assert.equal(r2.workout.nextWeekStartDay, 'A'); // moderate 2-day A->B ends on B -> next week starts A
+
+  const r3 = postDay('A');
+  assert.equal(r3.workout.weekTier.tier, 3);
+  assert.equal(r3.workout.freezes, 2); // +1 freeze
+  assert.equal(r3.workout.bonusDay, 'B'); // 4th bonus is opposite of A
+  assert.equal(r3.workout.nextWeekStartDay, 'B'); // 3-day ABA ends on A -> next week starts B
+
+  const r4 = postDay('B');
+  assert.equal(r4.workout.weekTier.tier, 4);
+  assert.equal(r4.workout.freezes, 3); // +2 freezes total (1 + 2 = 3)
+  assert.equal(r4.workout.nextWeekStartDay, 'A'); // 4-day ABAB ends on B -> next week starts A
 });

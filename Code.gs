@@ -1389,7 +1389,6 @@ function saveStudioCheckoffs_(payload, now) {
   const scope = String((payload && payload.scope) || 'missed_bank').trim() || 'missed_bank';
   map[scope] = {
     comic: Boolean(payload && payload.comic),
-    slides: Boolean(payload && payload.slides),
     video: Boolean(payload && payload.video),
     weakAudio: Boolean(payload && payload.weakAudio),
     updatedAt: now.toISOString(),
@@ -1696,23 +1695,66 @@ function readWeekPatterns_(props) {
   return {};
 }
 
-function patternForWeekKey_(weekKey, overrides) {
+function oppositeDay_(d) {
+  return String(d || '').trim().toUpperCase() === 'A' ? 'B' : 'A';
+}
+
+function patternForWeekKey_(weekKey, overrides, prevLastDay) {
   const custom = overrides && overrides[weekKey];
   if (custom === 'ABA') return ['A', 'B', 'A'];
   if (custom === 'BAB') return ['B', 'A', 'B'];
+  const prev = String(prevLastDay || '').trim().toUpperCase();
+  if (prev === 'A') return ['B', 'A', 'B'];
+  if (prev === 'B') return ['A', 'B', 'A'];
   const m = String(weekKey || '').match(/W(\d+)$/);
   const weekNum = m ? Number(m[1]) : 1;
   return (weekNum % 2) === 1 ? ['A', 'B', 'A'] : ['B', 'A', 'B'];
 }
 
-function weekKeyDateRange_(weekKey) {
+function isoWeekMondayUtc_(weekKey) {
   const m = String(weekKey || '').match(/^(\d{4})-W(\d{2})$/);
-  if (!m) return '';
+  if (!m) return null;
   const year = Number(m[1]);
   const week = Number(m[2]);
   const jan4 = new Date(Date.UTC(year, 0, 4));
   const jan4Dow = jan4.getUTCDay() || 7;
-  const mon = new Date(jan4.getTime() + ((week - 1) * 7 - (jan4Dow - 1)) * 86400000);
+  return new Date(jan4.getTime() + ((week - 1) * 7 - (jan4Dow - 1)) * 86400000);
+}
+
+function shiftIsoWeekKey_(weekKey, deltaWeeks) {
+  const mon = isoWeekMondayUtc_(weekKey);
+  if (!mon) return '';
+  const shifted = new Date(mon.getTime() + deltaWeeks * 7 * 86400000);
+  const d = new Date(shifted.getTime());
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+  return d.getUTCFullYear() + '-W' + (weekNo < 10 ? '0' : '') + weekNo;
+}
+
+function weekKeySundayIso_(weekKey) {
+  const mon = isoWeekMondayUtc_(weekKey);
+  if (!mon) return '';
+  const sun = new Date(mon.getTime() + 6 * 86400000);
+  const y = sun.getUTCFullYear();
+  const m = String(sun.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(sun.getUTCDate()).padStart(2, '0');
+  return y + '-' + m + '-' + d;
+}
+
+function workoutTierForCount_(count) {
+  const n = Number(count) || 0;
+  if (n >= 4) return { tier: 4, code: 'bonus', label: n + '/3 · Bonus week (+2 ❄️)' };
+  if (n === 3) return { tier: 3, code: 'full', label: '3/3 · Full week (+1 ❄️)' };
+  if (n === 2) return { tier: 2, code: 'moderate', label: '2/3 · Moderate / Rest week' };
+  if (n === 1) return { tier: 1, code: 'minimum', label: '1/3 · Better than nothing' };
+  return { tier: 0, code: 'empty', label: '0/3 · 0 burns 1 ❄️' };
+}
+
+function weekKeyDateRange_(weekKey) {
+  const mon = isoWeekMondayUtc_(weekKey);
+  if (!mon) return '';
   const sun = new Date(mon.getTime() + 6 * 86400000);
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const m1 = months[mon.getUTCMonth()];
@@ -1732,9 +1774,9 @@ function readWorkoutState_(ss) {
 
   const pausedUntil = props.getProperty('WORKOUT_PAUSED_UNTIL') || '';
   const isPaused = Boolean(pausedUntil && pausedUntil >= todayIso);
-  const streak = Number(props.getProperty('WORKOUT_STREAK')) || 0;
+  let streak = Number(props.getProperty('WORKOUT_STREAK')) || 0;
   const rawFreezes = props.getProperty('WORKOUT_FREEZES');
-  const freezes = (rawFreezes === null || rawFreezes === '') ? 2 : Math.max(0, Math.min(3, Number(rawFreezes) || 0));
+  let freezes = (rawFreezes === null || rawFreezes === '') ? 2 : Math.max(0, Math.min(3, Number(rawFreezes) || 0));
   let formChecks = {};
   try {
     const parsedFc = JSON.parse(props.getProperty('WORKOUT_FORM_CHECKS') || '{}');
@@ -1824,6 +1866,33 @@ function readWorkoutState_(ss) {
     }
   }
 
+  // Reconcile completed past weeks (0 sessions burns 1 freeze unless sick-paused; 1 session keeps streak alive)
+  const prevCompletedWeek = shiftIsoWeekKey_(thisWeek, -1);
+  const lastEvalWeek = props.getProperty('WORKOUT_LAST_EVALUATED_WEEK') || '';
+  if (prevCompletedWeek && lastEvalWeek && lastEvalWeek < prevCompletedWeek) {
+    let cursor = shiftIsoWeekKey_(lastEvalWeek, 1);
+    let safety = 0;
+    while (cursor && cursor <= prevCompletedWeek && safety < 6) {
+      safety++;
+      const countInWk = (sessionsByWeek[cursor] || []).length;
+      const sunIso = weekKeySundayIso_(cursor);
+      const coveredByPause = Boolean(pausedUntil && sunIso && pausedUntil >= sunIso);
+      if (countInWk === 0 && !coveredByPause) {
+        if (freezes > 0) {
+          freezes = Math.max(0, freezes - 1);
+        } else {
+          streak = 0;
+        }
+      }
+      cursor = shiftIsoWeekKey_(cursor, 1);
+    }
+    props.setProperty('WORKOUT_FREEZES', String(freezes));
+    props.setProperty('WORKOUT_STREAK', String(streak));
+    props.setProperty('WORKOUT_LAST_EVALUATED_WEEK', prevCompletedWeek);
+  } else if (prevCompletedWeek && !lastEvalWeek && (streak > 0 || Object.keys(sessionsByWeek).length > 0)) {
+    props.setProperty('WORKOUT_LAST_EVALUATED_WEEK', prevCompletedWeek);
+  }
+
   const lastDeltaByExercise = {};
   const histSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_HISTORY);
   if (histSheet) {
@@ -1850,26 +1919,48 @@ function readWorkoutState_(ss) {
     });
   });
 
-  const weekNumMatch = thisWeek.match(/W(\d+)$/);
-  const weekNum = weekNumMatch ? Number(weekNumMatch[1]) : 1;
-  const isOddWeek = (weekNum % 2) === 1;
-  const weekPattern = patternForWeekKey_(thisWeek, weekPatterns);
-  const weekPatternMode = weekPattern.join('');
-  const autoNextDay = weekPattern[Math.min(sessionsThisWeek, 2)];
-
+  // Chain week patterns chronologically from opposite of previous week's last logged day (zero A->A or B->B)
   const allWeekKeys = Object.keys(sessionsByWeek);
   if (allWeekKeys.indexOf(thisWeek) === -1) allWeekKeys.push(thisWeek);
   allWeekKeys.sort();
+
+  let runningLastDay = '';
+  const patternByWeek = {};
+  allWeekKeys.forEach(function (wk) {
+    patternByWeek[wk] = patternForWeekKey_(wk, weekPatterns, runningLastDay);
+    const wkSessions = sessionsByWeek[wk] || [];
+    if (wkSessions.length > 0) {
+      runningLastDay = wkSessions[wkSessions.length - 1].day;
+    }
+  });
+
+  const weekNumMatch = thisWeek.match(/W(\d+)$/);
+  const weekNum = weekNumMatch ? Number(weekNumMatch[1]) : 1;
+  const isOddWeek = (weekNum % 2) === 1;
+  const weekPattern = patternByWeek[thisWeek] || patternForWeekKey_(thisWeek, weekPatterns, '');
+  const weekPatternMode = weekPattern.join('');
+  const autoNextDay = sessionsThisWeek > 0
+    ? oppositeDay_(weekSessions[sessionsThisWeek - 1])
+    : weekPattern[0];
+  const bonusDay = sessionsThisWeek >= 3
+    ? oppositeDay_(weekSessions[sessionsThisWeek - 1])
+    : oppositeDay_(weekPattern[2]);
+  const nextWeekStartDay = sessionsThisWeek > 0
+    ? oppositeDay_(weekSessions[sessionsThisWeek - 1])
+    : oppositeDay_(weekPattern[2]);
+
   const recentKeys = allWeekKeys.slice(-8);
   const recentWeeks = recentKeys.map(function (wk) {
-    const pat = patternForWeekKey_(wk, weekPatterns);
+    const pat = patternByWeek[wk] || patternForWeekKey_(wk, weekPatterns, '');
+    const sess = sessionsByWeek[wk] || [];
     return {
       weekKey: wk,
       dateRange: weekKeyDateRange_(wk),
       isCurrentWeek: wk === thisWeek,
       pattern: pat,
       patternMode: pat.join(''),
-      sessions: sessionsByWeek[wk] || [],
+      tier: workoutTierForCount_(sess.length),
+      sessions: sess,
     };
   });
 
@@ -1877,17 +1968,21 @@ function readWorkoutState_(ss) {
     currentWeekKey: thisWeek,
     currentWeekRange: weekKeyDateRange_(thisWeek),
     nextDay: autoNextDay,
+    bonusDay: bonusDay,
+    nextWeekStartDay: nextWeekStartDay,
     weekPattern: weekPattern,
     weekPatternMode: weekPatternMode,
     isOddWeek: isOddWeek,
     lastDay: lastDay,
     lastDate: lastDate,
     sessionsThisWeek: sessionsThisWeek,
+    weekTier: workoutTierForCount_(sessionsThisWeek),
     weekSessions: weekSessions,
     weekSessionDates: weekSessionDates,
     weekSessionLogs: weekSessionLogs,
     recentWeeks: recentWeeks,
     weeklyGoal: 3,
+    maxSessionsPerWeek: 4,
     streakFloor: 2,
     streak: streak,
     freezes: freezes,
@@ -2008,6 +2103,23 @@ function logWorkoutSession_(ss, payload, now, todayIso) {
     props.setProperty('WORKOUT_STREAK', String(nextStreak));
     props.setProperty('WORKOUT_LAST_WEEK', weekKey);
   }
+
+  // Weekly freeze rewards: 3 sessions -> +1 freeze, 4+ sessions -> +2 freezes total (capped at 3)
+  const targetAward = sessionsInWeek >= 4 ? 2 : (sessionsInWeek === 3 ? 1 : 0);
+  if (targetAward > 0) {
+    const awardWeek = props.getProperty('WORKOUT_FREEZE_AWARD_WEEK') || '';
+    const alreadyAwarded = awardWeek === weekKey ? (Number(props.getProperty('WORKOUT_FREEZE_AWARD_COUNT')) || 0) : 0;
+    const deltaFreeze = Math.max(0, targetAward - alreadyAwarded);
+    if (deltaFreeze > 0) {
+      const rawF = props.getProperty('WORKOUT_FREEZES');
+      const curF = (rawF === null || rawF === '') ? 2 : Math.max(0, Math.min(3, Number(rawF) || 0));
+      const nextF = Math.min(3, curF + deltaFreeze);
+      props.setProperty('WORKOUT_FREEZES', String(nextF));
+      props.setProperty('WORKOUT_FREEZE_AWARD_WEEK', weekKey);
+      props.setProperty('WORKOUT_FREEZE_AWARD_COUNT', String(targetAward));
+    }
+  }
+
   props.setProperty('WORKOUT_LAST_DATE', todayIso);
   props.setProperty('WORKOUT_PAUSED_UNTIL', '');
   return readWorkoutState_(ss);
