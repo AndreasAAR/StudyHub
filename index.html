@@ -303,6 +303,26 @@
       color: var(--text);
       border: 1px solid var(--border);
     }
+    .tab-btn.status-done {
+      border: 1px solid rgba(34, 197, 94, 0.42);
+      background: rgba(34, 197, 94, 0.09);
+      color: #86efac;
+    }
+    .tab-btn.status-done.active {
+      border-color: rgba(34, 197, 94, 0.85);
+      background: rgba(34, 197, 94, 0.18);
+      color: #bbf7d0;
+    }
+    .tab-btn.status-warn {
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      background: rgba(245, 158, 11, 0.1);
+      color: #fcd34d;
+    }
+    .tab-btn.status-warn.active {
+      border-color: rgba(245, 158, 11, 0.85);
+      background: rgba(245, 158, 11, 0.18);
+      color: #fde68a;
+    }
 
     .media-item {
       display: flex;
@@ -878,7 +898,10 @@
     <!-- Progress Header -->
     <header class="header" id="studyHeader">
       <div class="header-top">
-        <div class="arc-title" id="arcTitle">Study Hub</div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="arc-title" id="arcTitle">Study Hub</div>
+          <span class="pill" id="dayStatusPill" style="font-size:11px;padding:2px 8px;">⏳ Pending</span>
+        </div>
         <div class="header-actions">
           <button class="icon-btn hidden" id="syncQueueBtn" type="button">Sync (0)</button>
           <button class="icon-btn" id="refreshBtn" type="button" title="Refresh">↻</button>
@@ -1656,6 +1679,7 @@
         restAdd30Btn: document.getElementById('restAdd30Btn'),
         restSoundBtn: document.getElementById('restSoundBtn'),
         arcTitle: document.getElementById('arcTitle'),
+        dayStatusPill: document.getElementById('dayStatusPill'),
         metricArcPct: document.getElementById('metricArcPct'),
         missedBankDrillBtn: document.getElementById('missedBankDrillBtn'),
         metricMissed: document.getElementById('metricMissed'),
@@ -3659,6 +3683,60 @@
           el.workoutExerciseList.appendChild(divider);
           donePairs.forEach(renderPair);
         }
+        updateTabStatusIndicators();
+      }
+
+      function setTabStatus(btn, isDone) {
+        if (!btn) return;
+        btn.classList.toggle('status-done', Boolean(isDone));
+        btn.classList.toggle('status-warn', !Boolean(isDone));
+      }
+
+      function updateTabStatusIndicators() {
+        const d = state.data || {};
+        const h = d.habits || {};
+        const w = d.workout || {};
+        const studyDone = Boolean(h.studyDoneToday);
+        const corePending = Array.isArray(d.pendingLessons) ? d.pendingLessons.length > 0 : Boolean(d.currentLesson);
+        const projPending = Array.isArray(d.projectLessons) && d.projectLessons.length > 0;
+        const primerPending = Boolean(d.shortPrimers && d.shortPrimers.lesson);
+
+        const newsItems = Array.isArray(d.newsDigest) ? d.newsDigest : [];
+        const serverNewsRead = (d.studyFlags && d.studyFlags.newsRead) || {};
+        const readMap = Object.assign({}, readJsonStorage(STORAGE_KEYS.NEWS_READ, {}), serverNewsRead);
+        const newsUnread = newsItems.some(function (item, idx) {
+          const itemId = String(item.id || item.code || ('news-' + idx));
+          return !readMap[itemId];
+        });
+
+        const workoutDone = Boolean(w.isPaused) || (w.lastDate === todayKey()) || ((w.sessionsThisWeek || 0) >= (w.streakFloor || 2));
+
+        setTabStatus(el.tabCoreBtn, studyDone || !corePending);
+        setTabStatus(el.tabProjectBtn, !projPending);
+        setTabStatus(el.tabPrimerBtn, !primerPending);
+        setTabStatus(el.tabNewsBtn, !newsUnread);
+
+        el.tabProjectBtn.textContent = projPending ? ('Projects (' + d.projectLessons.length + ')') : 'Projects ✓';
+        el.tabPrimerBtn.textContent = primerPending ? 'Tooling Primers' : 'Tooling Primers ✓';
+        el.tabNewsBtn.textContent = newsUnread ? 'Tech News' : 'Tech News ✓';
+
+        setTabStatus(el.domainStudyBtn, studyDone);
+        setTabStatus(el.domainWorkoutBtn, workoutDone);
+        el.domainStudyBtn.textContent = studyDone ? '📚 Study ✓' : '📚 Study';
+        el.domainWorkoutBtn.textContent = workoutDone ? '🏋️ Workout ✓' : '🏋️ Workout';
+
+        if (el.dayStatusPill) {
+          if (studyDone && workoutDone) {
+            el.dayStatusPill.textContent = '✅ Day Done';
+            el.dayStatusPill.className = 'pill success';
+          } else if (studyDone) {
+            el.dayStatusPill.textContent = '✅ Study Done';
+            el.dayStatusPill.className = 'pill success';
+          } else {
+            el.dayStatusPill.textContent = '⏳ Study Pending';
+            el.dayStatusPill.className = 'pill warn';
+          }
+        }
       }
 
       function renderHeader() {
@@ -3714,6 +3792,7 @@
         if (!h.studyDoneToday && new Date().getHours() >= 18 && el.statusBanner.classList.contains('hidden')) {
           showBanner('Evening reminder: today’s Study session is still pending (' + streak + 'd streak).', 'warn');
         }
+        updateTabStatusIndicators();
       }
 
       function renderChapterCard() {
@@ -4554,6 +4633,7 @@
             writeJsonStorage(STORAGE_KEYS.NEWS_READ, readMap);
             updateReadBtn();
             syncStudyFlag('newsRead', itemId, readMap[itemId]);
+            updateTabStatusIndicators();
           });
           actions.appendChild(readBtn);
 
