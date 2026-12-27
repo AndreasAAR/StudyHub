@@ -1848,7 +1848,7 @@ function isDate_(val) {
  * `Study_Material`), and `Gemini_Updated_Data` keys exist deterministically.
  */
 const STUDYHUB_CONTRACT = {
-  version: '2026-12-27-b',
+  version: '2026-12-28',
   tabs: {
     Sprint_Lessons_Log: 'Lesson_Code ([B-Ch.N], [B-Ext.1], [B-Finisher], [BP-D.N], [P1-D.N], [TP-D.N]), Title, Study_Material (1500-2500w Markdown), Status (Pending|Passed|Done|Open|Exam_Queue|Resolved), Audio_Done, Quiz_Questions (5-10 JSON: single_select, multi_select, open_ended with rubric), Remediation_URL',
     Short_Primers: 'Primer_Code ([Primer-N]), Title, Summary, Study_Material (Markdown+Mermaid, zero internal/work project specifics), Status (Pending|Passed|Done), Quiz_Questions (5-10 JSON)',
@@ -1860,10 +1860,10 @@ const STUDYHUB_CONTRACT = {
     'Single-pass chapter & session completion: One combined row per chapter/session (do NOT split into separate Read/Audio/Quiz rows). Checking off material + completing the quiz once marks the section Done/Passed and advances immediately — NEVER trap a chapter in STICKING_POINT or create single-question remnant quizzes.',
     'Intermittent repetition -> Final Exam: Missed questions are saved once to MISSED_BANK: (Status=Open) and automatically interleaved (1-2 per quiz) into upcoming chapters/sessions for spaced repetition; passing a recap marks Resolved, while failing a recap moves it to Status=Exam_Queue so it lands in the End-of-Arc Exam ([B-Finisher] / [Px-Block.N]).',
     'Never put paragraphs in Lesson_Code; keep Lesson_Code short.',
-    'Quiz_Questions must always be a valid JSON array of 5 or 10 items (never plain-text numbered lists). Prefer scenario / "debug this" questions over definition trivia.',
+    'Quiz_Questions must always be a valid JSON array of 5 or 10 items (never plain-text numbered lists). Use plain, direct language: 60% clear conceptual "why / what happens if" questions and 40% concrete scenarios. NEVER use technical terms or acronyms in a quiz unless they were explicitly defined in plain English inside that lesson\'s Study_Material.',
     'Chunked visuals: Place 2-3 small, focused ```mermaid diagrams (3-7 nodes each) directly inside the sections they explain, rather than one large graph.',
     'Synthesis: End Study_Material with 1 concise integration ```mermaid diagram (when modules connect) OR a decision-tree ```mermaid flowchart / comparison table (when contrasting alternatives).',
-    'Pedagogic clarity: Teach from first principles with a distinct theme/analogy, define acronyms on first use, and use > callouts + comparison tables only where they genuinely clarify.',
+    'Pedagogic clarity: Start EVERY Study_Material with "## 0. Plain-English Foundation" (250-350w zero-jargon intuition + everyday analogy + a 1-line "Terms you\'ll see" bullet list defining every key term/acronym in plain English before the deep dive). Assume smart systems curiosity, NOT prior mastery of domain jargon.',
     'Media curation: For Study_Media_Recommendations and Primer_Media_Recommendations, prioritize Zachary Huang and similar visual/animated whiteboard & system-diagram educators (e.g., Zachary Huang, ByteByteGo, Hussein Nasser, ArjanCodes, 3Blue1Brown). Strictly exclude founder-hype, career-bio, or circle-jerk interview podcasts.',
     'NotebookLM URLs: Write active notebook URLs into Pillar_Notebook_URLs, Primer_Notebook_URL, and News_Notebook_URL in Gemini_Updated_Data (or NotebookLM_URL per row).',
     'Start NotebookLM source docs with "# TITLE: [<Lesson_Code>] Weak Spots — <Topic>".',

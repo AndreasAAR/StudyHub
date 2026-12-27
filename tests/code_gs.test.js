@@ -585,7 +585,7 @@ test('setupStudyHubTabs creates Short_Primers and adds missing columns/keys non-
   const contractRow = sheets.Gemini_Updated_Data._rows.find((r) => r[0] === 'StudyHub_Contract');
   assert.ok(contractRow);
   const contract = JSON.parse(contractRow[1]);
-  assert.equal(contract.version, '2026-12-27-b');
+  assert.equal(contract.version, '2026-12-28');
   assert.ok(contract.tabs.Gemini_Updated_Data.includes('Missed_Bank_NotebookLM_Queue'));
 });
 
