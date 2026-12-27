@@ -1666,11 +1666,11 @@ function isDate_(val) {
  * `Study_Material`), and `Gemini_Updated_Data` keys exist deterministically.
  */
 const STUDYHUB_CONTRACT = {
-  version: '2026-12-26',
+  version: '2026-12-27',
   tabs: {
     Sprint_Lessons_Log: 'Lesson_Code ([B-Ch.N], [B-Ext.1], [B-Finisher], [BP-D.N], [P1-D.N], [TP-D.N]), Title, Study_Material (1500-2500w Markdown), Status (Pending|Passed|STICKING_POINT), Audio_Done, Quiz_Questions (5-10 JSON: single_select, multi_select, open_ended with rubric), Remediation_URL',
     Short_Primers: 'Primer_Code ([Primer-N]), Title, Summary, Study_Material (Markdown+Mermaid, zero internal/work project specifics), Status, Quiz_Questions (5-10 JSON)',
-    Gemini_Updated_Data: '[Owner: Standard_Study] keys: Study_Media_Recommendations, Primer_Media_Recommendations (instructional/whiteboard tech videos only, NO founder-hype podcasts), Tech_News_Digest (JSON array), Missed_Bank_NotebookLM_Queue (JSON sync queue), Primer_Notebook_URL, News_Notebook_URL',
+    Gemini_Updated_Data: '[Owner: Standard_Study] keys: Study_Media_Recommendations, Primer_Media_Recommendations (prefer Zachary Huang & similar visual/whiteboard system-design creators like ByteByteGo, Hussein Nasser, ArjanCodes, 3Blue1Brown; instructional tech videos only, NO founder-hype podcasts), Tech_News_Digest (JSON array), Missed_Bank_NotebookLM_Queue (JSON sync queue), Primer_Notebook_URL, News_Notebook_URL',
     Tech_Curriculum_Tracker: 'Course, Provider, Next_Chunk ([DLAI-x.y]), URL, Status (In Progress|Ongoing|Completed)',
   },
   rules: [
@@ -1682,6 +1682,7 @@ const STUDYHUB_CONTRACT = {
     'Chunked visuals: Place 2-3 small, focused ```mermaid diagrams (3-7 nodes each) directly inside the sections they explain, rather than one large graph.',
     'Synthesis: End Study_Material with 1 concise integration ```mermaid diagram (when modules connect) OR a decision-tree ```mermaid flowchart / comparison table (when contrasting alternatives).',
     'Pedagogic clarity: Teach from first principles with a distinct theme/analogy, define acronyms on first use, and use > callouts + comparison tables only where they genuinely clarify.',
+    'Media curation: For Study_Media_Recommendations and Primer_Media_Recommendations, prioritize Zachary Huang and similar visual/animated whiteboard & system-diagram educators (e.g., Zachary Huang, ByteByteGo, Hussein Nasser, ArjanCodes, 3Blue1Brown). Strictly exclude founder-hype, career-bio, or circle-jerk interview podcasts.',
     'NotebookLM URLs: Write active notebook URLs into Pillar_Notebook_URLs, Primer_Notebook_URL, and News_Notebook_URL in Gemini_Updated_Data (or NotebookLM_URL per row).',
     'Start NotebookLM source docs with "# TITLE: [<Lesson_Code>] Weak Spots — <Topic>".',
     'For [B-Finisher] / [Px-Block.N], compile all Open + Resolved MISSED_BANK: items, cluster into 2-4 common conceptual gaps, and start Study_Material with "# TITLE: [B-Finisher] <Arc> — Weak Spots & Exam Prep".',
