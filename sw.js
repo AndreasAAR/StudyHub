@@ -1,4 +1,4 @@
-const CACHE_NAME = 'studyhub-shell-v9';
+const CACHE_NAME = 'studyhub-shell-v13';
 const SHELL_ASSETS = [
   './',
   './index.html',

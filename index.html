@@ -661,10 +661,20 @@
       color: var(--muted);
     }
     .superset-box.done .superset-box-status { color: #86efac; }
-    .card.workout-card-active {
+    .superset-box.superset-active {
       border: 2px solid #facc15 !important;
-      background: linear-gradient(180deg, rgba(250, 204, 21, 0.12), var(--surface));
-      box-shadow: 0 0 18px rgba(250, 204, 21, 0.22);
+      background: linear-gradient(180deg, rgba(250, 204, 21, 0.13), rgba(15, 23, 42, 0.88));
+      box-shadow: 0 0 22px rgba(250, 204, 21, 0.24);
+    }
+    .superset-box.superset-active .card:not(.workout-card-done) {
+      border-color: rgba(250, 204, 21, 0.45);
+      background: linear-gradient(180deg, rgba(250, 204, 21, 0.06), var(--surface));
+    }
+    .superset-box-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
     }
     .active-focus-pill {
       font-size: 10.5px;
@@ -1614,7 +1624,7 @@
         workoutViewWeekKey: '',
         workoutUnlockedKey: '',
         workoutEditingLogRow: null,
-        activeWorkoutExIdx: null,
+        activeWorkoutPairIdx: null,
         workoutExercises: [],
         workoutFormCheck: null,
         data: null,
@@ -3098,7 +3108,7 @@
             state.workoutSlotIdx = idx;
             state.workoutDay = targetDay;
             state.workoutUnlockedKey = '';
-            state.activeWorkoutExIdx = null;
+            state.activeWorkoutPairIdx = null;
             state.workoutEditingLogRow = savedSession ? (savedSession.rowIndex || null) : null;
             if (!isDone && isCurrentWeek) {
               localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
@@ -3271,96 +3281,101 @@
         const activePairs = isLocked ? pairs : pairs.filter(function (p) { return !p.pairDone; });
         const donePairs = isLocked ? [] : pairs.filter(function (p) { return p.pairDone; });
 
-        // Resolve currently focused exercise (highlighted yellow so you never lose your place when scrolling)
-        let activeExIdx = null;
+        // Resolve currently active superset pair (yellow wrapper covers BOTH exercises in the superset)
+        let activePairIdx = null;
         if (!isLocked) {
-          if (typeof state.activeWorkoutExIdx === 'number' &&
-              state.workoutExercises[state.activeWorkoutExIdx] &&
-              !state.workoutExercises[state.activeWorkoutExIdx].done) {
-            activeExIdx = state.activeWorkoutExIdx;
+          if (typeof state.activeWorkoutPairIdx === 'number' &&
+              pairs[state.activeWorkoutPairIdx] &&
+              !pairs[state.activeWorkoutPairIdx].pairDone) {
+            activePairIdx = state.activeWorkoutPairIdx;
           } else {
-            // If previous active just finished, prefer its unfinished superset partner first
-            if (typeof state.activeWorkoutExIdx === 'number') {
-              const partnerIdx = (state.activeWorkoutExIdx % 2 === 0) ? (state.activeWorkoutExIdx + 1) : (state.activeWorkoutExIdx - 1);
-              if (state.workoutExercises[partnerIdx] && !state.workoutExercises[partnerIdx].done) {
-                activeExIdx = partnerIdx;
-              }
-            }
-            if (activeExIdx === null) {
-              const inProgressIdx = state.workoutExercises.findIndex(function (e) {
-                return !e.done && (e.warmupDone || (Array.isArray(e.setChecks) && e.setChecks.some(Boolean)));
+            const inProgressPair = pairs.findIndex(function (p) {
+              return !p.pairDone && p.items.some(function (it) {
+                const e = it.ex;
+                return e.done || e.warmupDone || (Array.isArray(e.setChecks) && e.setChecks.some(Boolean));
               });
-              if (inProgressIdx !== -1) {
-                activeExIdx = inProgressIdx;
-              } else {
-                const firstOpenIdx = state.workoutExercises.findIndex(function (e) { return !e.done; });
-                activeExIdx = firstOpenIdx !== -1 ? firstOpenIdx : null;
-              }
+            });
+            if (inProgressPair !== -1) {
+              activePairIdx = inProgressPair;
+            } else {
+              const firstOpenPair = pairs.findIndex(function (p) { return !p.pairDone; });
+              activePairIdx = firstOpenPair !== -1 ? firstOpenPair : null;
             }
-            state.activeWorkoutExIdx = activeExIdx;
+            state.activeWorkoutPairIdx = activePairIdx;
           }
         }
 
-        const highlightActiveCardInPlace = function (activeCard, idx) {
-          state.activeWorkoutExIdx = idx;
-          el.workoutExerciseList.querySelectorAll('.card.workout-card-active').forEach(function (c) {
-            if (c !== activeCard) {
-              c.classList.remove('workout-card-active');
-              const oldPill = c.querySelector('.active-focus-pill');
+        const highlightActiveSupersetInPlace = function (activeBox, pairIdx) {
+          state.activeWorkoutPairIdx = pairIdx;
+          el.workoutExerciseList.querySelectorAll('.superset-box.superset-active').forEach(function (box) {
+            if (box !== activeBox) {
+              box.classList.remove('superset-active');
+              const oldPill = box.querySelector('.active-focus-pill');
               if (oldPill) oldPill.remove();
             }
           });
-          if (activeCard && !activeCard.classList.contains('workout-card-active')) {
-            activeCard.classList.add('workout-card-active');
-            const nameEl = activeCard.querySelector('.ex-name');
-            if (nameEl && !activeCard.querySelector('.active-focus-pill')) {
+          if (activeBox && !activeBox.classList.contains('superset-active')) {
+            activeBox.classList.add('superset-active');
+            const titleGroup = activeBox.querySelector('.superset-box-title');
+            if (titleGroup && !titleGroup.querySelector('.active-focus-pill')) {
               const actPill = document.createElement('span');
               actPill.className = 'active-focus-pill';
               actPill.textContent = '▶ ACTIVE';
-              nameEl.insertAdjacentElement('afterend', actPill);
+              titleGroup.appendChild(actPill);
             }
           }
         };
 
         const renderPair = function (pair) {
-          const ssColorIdx = ((pair.pairNum - 1) % 3) + 1;
+          const pairIdx = pair.pairNum - 1;
+          const ssColorIdx = (pairIdx % 3) + 1;
+          const isActivePair = !isLocked && !pair.pairDone && pairIdx === activePairIdx;
           const pairBox = document.createElement('div');
-          pairBox.className = 'superset-box ss-' + ssColorIdx + (pair.pairDone ? ' done' : '');
+          pairBox.className = 'superset-box ss-' + ssColorIdx + (pair.pairDone ? ' done' : '') + (isActivePair ? ' superset-active' : '');
+
+          if (!isLocked && !pair.pairDone) {
+            pairBox.addEventListener('click', function (ev) {
+              if (ev.target && ev.target.closest('button, input, label')) return;
+              if (state.activeWorkoutPairIdx !== pairIdx) {
+                highlightActiveSupersetInPlace(pairBox, pairIdx);
+              }
+            });
+          }
 
           const pairHeader = document.createElement('div');
           pairHeader.className = 'superset-box-header';
+          const titleGroup = document.createElement('div');
+          titleGroup.className = 'superset-box-title';
           const ssPill = document.createElement('span');
           ssPill.className = 'superset-pill ss-' + ssColorIdx;
           ssPill.textContent = '⚡ SUPERSET ' + pair.pairNum;
+          titleGroup.appendChild(ssPill);
+          if (isActivePair) {
+            const actPill = document.createElement('span');
+            actPill.className = 'active-focus-pill';
+            actPill.textContent = '▶ ACTIVE';
+            titleGroup.appendChild(actPill);
+          }
           const doneInPair = pair.items.filter(function (it) { return Boolean(it.ex.done); }).length;
           const ssStatus = document.createElement('span');
           ssStatus.className = 'superset-box-status';
           ssStatus.textContent = pair.pairDone
             ? ('✓ Pair Done (' + doneInPair + '/' + pair.items.length + ')')
             : (doneInPair + '/' + pair.items.length + ' done · alternate sets');
-          pairHeader.appendChild(ssPill);
+          pairHeader.appendChild(titleGroup);
           pairHeader.appendChild(ssStatus);
           pairBox.appendChild(pairHeader);
 
           pair.items.forEach(function (entry) {
           const ex = entry.ex;
           const idx = entry.origIdx;
-          const isActiveEx = !isLocked && !ex.done && idx === activeExIdx;
           const card = document.createElement('div');
-          card.className = 'card' + (isLocked ? ' workout-card-locked' : '') + (isActiveEx ? ' workout-card-active' : '');
+          card.className = 'card' + (isLocked ? ' workout-card-locked' : '') + (ex.done ? ' workout-card-done' : '');
           if (ex.done) {
             card.style.borderColor = 'var(--success)';
             card.style.opacity = isLocked ? '0.84' : '0.72';
           } else if (isLocked) {
             card.style.opacity = '0.72';
-          }
-          if (!isLocked) {
-            card.addEventListener('click', function (ev) {
-              if (ev.target && ev.target.closest('button, input, label')) return;
-              if (!ex.done && state.activeWorkoutExIdx !== idx) {
-                highlightActiveCardInPlace(card, idx);
-              }
-            });
           }
 
           const top = document.createElement('div');
@@ -3409,12 +3424,6 @@
           }
           rangePill.textContent = '🎯 ' + minRep + '–' + maxRep;
           titleWrap.appendChild(name);
-          if (isActiveEx) {
-            const actPill = document.createElement('span');
-            actPill.className = 'active-focus-pill';
-            actPill.textContent = '▶ ACTIVE';
-            titleWrap.appendChild(actPill);
-          }
           titleWrap.appendChild(rangePill);
           if (state.workoutFormCheck && state.workoutFormCheck.exercise === ex.exercise) {
             const fcPill = document.createElement('span');
@@ -3433,7 +3442,7 @@
           doneBtn.addEventListener('click', function (ev) {
             ev.stopPropagation();
             if (isLocked) return;
-            state.activeWorkoutExIdx = idx;
+            state.activeWorkoutPairIdx = pairIdx;
             ex.done = !ex.done;
             if (ex.done) {
               ex.warmupDone = true;
@@ -3477,8 +3486,8 @@
           repsInput.className = 'workout-stat-input';
           repsInput.setAttribute('aria-label', ex.exercise + ' reps');
           repsInput.addEventListener('focus', function () {
-            if (!isLocked && !ex.done && state.activeWorkoutExIdx !== idx) {
-              highlightActiveCardInPlace(card, idx);
+            if (!isLocked && !pair.pairDone && state.activeWorkoutPairIdx !== pairIdx) {
+              highlightActiveSupersetInPlace(pairBox, pairIdx);
             }
           });
           repsInput.addEventListener('input', function () {
@@ -3520,8 +3529,8 @@
           weightInput.className = 'workout-stat-input';
           weightInput.setAttribute('aria-label', ex.exercise + ' weight kg');
           weightInput.addEventListener('focus', function () {
-            if (!isLocked && !ex.done && state.activeWorkoutExIdx !== idx) {
-              highlightActiveCardInPlace(card, idx);
+            if (!isLocked && !pair.pairDone && state.activeWorkoutPairIdx !== pairIdx) {
+              highlightActiveSupersetInPlace(pairBox, pairIdx);
             }
           });
           weightInput.addEventListener('input', function () {
@@ -3601,7 +3610,7 @@
             warmupBtn.addEventListener('click', function (ev) {
               ev.stopPropagation();
               if (isLocked) return;
-              state.activeWorkoutExIdx = idx;
+              state.activeWorkoutPairIdx = pairIdx;
               ex.warmupDone = !Boolean(ex.warmupDone);
               saveWorkoutDraft();
               renderWorkoutView();
@@ -3660,7 +3669,7 @@
             sb.addEventListener('click', function (ev) {
               ev.stopPropagation();
               if (isLocked) return;
-              state.activeWorkoutExIdx = idx;
+              state.activeWorkoutPairIdx = pairIdx;
               ex.setChecks[s] = !ex.setChecks[s];
               if (ex.setChecks[s]) ex.warmupDone = true;
               ex.done = ex.setChecks.every(Boolean);
