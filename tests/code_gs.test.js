@@ -224,7 +224,7 @@ test('getAllowedSheet_ blocks all non-whitelisted tabs', () => {
   }
 });
 
-test('doGet returns Standard_Study data, Day B failed-only questions, and Study/Duolingo habits only', () => {
+test('doGet returns Standard_Study data, full chapter quiz (no 1-question remnant), and Study/Duolingo habits only', () => {
   const sheets = defaultSheets();
   const ctx = loadCodeGs(sheets);
 
@@ -235,13 +235,14 @@ test('doGet returns Standard_Study data, Day B failed-only questions, and Study/
   assert.equal(res.notebookUrl, 'https://notebooklm.google.com/notebook/abc');
   assert.equal(res.mediaSlot, '[M-2/3]');
   assert.equal(res.missedBank.count, 1);
-  assert.equal(res.stickingPoints.count, 1);
+  assert.equal(res.missedBank.examQueueCount, 0);
   assert.equal(res.currentLesson.code, '[B-Ch.2]');
-  assert.equal(res.currentLesson.isDayB, true);
+  assert.equal(res.currentLesson.isDayB, false);
 
-  // Day B failed-only re-testing should return only q2
-  assert.equal(res.quizQuestions.length, 1);
-  assert.equal(res.quizQuestions[0].id, 'q2');
+  // Never filters a chapter down to a single-question remnant quiz
+  assert.equal(res.quizQuestions.length, 2);
+  assert.equal(res.quizQuestions[0].id, 'q1');
+  assert.equal(res.quizQuestions[1].id, 'q2');
 
   // Habits should only expose Study & Duolingo (with level & freeze metadata)
   assert.deepEqual(res.habits, {
@@ -258,55 +259,134 @@ test('doGet returns Standard_Study data, Day B failed-only questions, and Study/
   });
 });
 
-test('doPost updates Sprint_Lessons_Log, appends MISSED_BANK: on miss, and increments Study streak on pass', () => {
+test('doPost completes chapter/session in 1 pass, interleaves misses into later quizzes, and moves failed recaps to Exam_Queue', () => {
   const sheets = defaultSheets();
+  // Add [B-Ch.3] right after [B-Ch.2] to verify immediate forward advancement + intermittent recap interleaving
+  sheets.Sprint_Lessons_Log._rows.splice(3, 0, [
+    '[B-Ch.3]',
+    'Evaluation Methodology',
+    'Pending',
+    'FALSE',
+    JSON.stringify([
+      { id: 'q1', type: 'single_select', prompt: 'Ch3 Q1?', options: [{ id: 'a', text: 'A' }], correct_ids: ['a'] },
+    ]),
+    '',
+    '',
+    '',
+  ]);
   const ctx = loadCodeGs(sheets);
 
-  // 1. Failing attempt (< 80%)
-  const failRes = JSON.parse(
+  // 1. Finish [B-Ch.2] with 50% (q1 right, q3 missed): section STILL completes ('Done'), streak increments, advances to [B-Ch.3]!
+  const ch2Res = JSON.parse(
     ctx.doPost({
       postData: {
         contents: JSON.stringify({
           token: 'secret-test-token',
           lessonCode: '[B-Ch.2]',
           rowIndex: 3,
-          isDayB: true,
           audio_done: true,
           scorePct: 50,
-          answers: [{ question_id: 'q2', prompt: 'Q2?', selected_ids: ['a'], score: 0 }],
+          answers: [
+            { question_id: 'q1', prompt: 'Q1?', selected_ids: ['a'], score: 1 },
+            { question_id: 'q3', prompt: 'New Miss Q3?', selected_ids: ['b'], score: 0, question: { id: 'q3', type: 'single_select', prompt: 'New Miss Q3?', options: [{ id: 'a', text: 'A' }], correct_ids: ['a'] } },
+          ],
         }),
       },
     }).getContent()
   );
 
-  assert.equal(failRes.ok, true);
-  assert.equal(failRes.passed, false);
-  assert.equal(failRes.missedAdded, 1);
-  assert.equal(failRes.missedBankCount, 2);
-  assert.equal(failRes.habits.studyStreak, 4); // unchanged on fail
+  assert.equal(ch2Res.ok, true);
+  assert.equal(ch2Res.completed, true);
+  assert.equal(ch2Res.missedAdded, 1);
+  assert.equal(ch2Res.habits.studyStreak, 5);
+  assert.equal(sheets.Sprint_Lessons_Log._rows[2][2], 'Done'); // [B-Ch.2] is Done, not stuck!
+  assert.equal(ch2Res.studySnapshot.currentLesson.code, '[B-Ch.3]'); // immediately advanced!
 
-  // 2. Passing attempt (>= 80%)
-  const passRes = JSON.parse(
+  // 2. [B-Ch.3] automatically interleaves up to 2 Open MISSED_BANK questions from [B-Ch.2] for intermittent repetition
+  const ch3Qs = ch2Res.studySnapshot.quizQuestions;
+  assert.equal(ch3Qs.length, 3); // 1 Ch.3 question + 2 interleaved recaps from [B-Ch.2]
+  const recaps = ch3Qs.filter((q) => q._isInterleavedRecap);
+  assert.equal(recaps.length, 2);
+  assert.equal(recaps[0]._recapSourceCode, '[B-Ch.2]');
+
+  // 3. Finish [B-Ch.3]: pass recap #1 (-> Resolved) and fail recap #2 (-> Exam_Queue for End-of-Arc Exam)
+  const ch3Res = JSON.parse(
     ctx.doPost({
       postData: {
         contents: JSON.stringify({
           token: 'secret-test-token',
-          lessonCode: '[B-Ch.2]',
-          rowIndex: 3,
-          isDayB: true,
+          lessonCode: '[B-Ch.3]',
+          rowIndex: 4,
           audio_done: true,
-          scorePct: 100,
-          answers: [{ question_id: 'q2', prompt: 'Q2?', selected_ids: ['a', 'b'], score: 1 }],
+          scorePct: 67,
+          answers: [
+            { question_id: 'q1', prompt: 'Ch3 Q1?', score: 1 },
+            { question_id: recaps[0].id, missedRowIndex: recaps[0]._missedRowIndex, isRecap: true, prompt: recaps[0].prompt, score: 1 },
+            { question_id: recaps[1].id, missedRowIndex: recaps[1]._missedRowIndex, isRecap: true, prompt: recaps[1].prompt, score: 0 },
+          ],
         }),
       },
     }).getContent()
   );
 
-  assert.equal(passRes.ok, true);
-  assert.equal(passRes.passed, true);
-  assert.equal(passRes.missedAdded, 0);
-  assert.equal(passRes.stickingPointCount, 0);
-  assert.equal(passRes.habits.studyStreak, 5);
+  assert.equal(ch3Res.ok, true);
+  assert.equal(ch3Res.completed, true);
+  assert.equal(ch3Res.resolvedCount, 1);
+  assert.equal(ch3Res.examQueued, 1);
+  assert.equal(ch3Res.missedBankCount, 0);
+  assert.equal(ch3Res.examQueueCount, 1);
+  assert.equal(sheets.Sprint_Lessons_Log._rows[3][2], 'Done');
+});
+
+test('material-only sections (0 quiz questions) and Short Primers complete in 1 pass and queue primer misses', () => {
+  const sheets = defaultSheets();
+  sheets.Sprint_Lessons_Log._rows.push(['[B-Ch.5] Read', 'Prompt Engineering', 'Pending', 'FALSE', '', '', '', '']);
+  sheets.Short_Primers = createMockSheet([
+    ['Primer_Code', 'Title', 'Summary', 'Status', 'Quiz_Questions', 'Last_Attempt_Feedback_And_Next_Review'],
+    ['[Primer-2]', 'Airflow Backfills', 'Safe backfills', 'Pending', JSON.stringify([{ id: 'p1', type: 'single_select', prompt: 'Backfill?', options: [{ id: 'a', text: 'A' }], correct_ids: ['a'] }]), ''],
+  ]);
+  const ctx = loadCodeGs(sheets);
+
+  // Material-only section completes cleanly with answers: []
+  const matRow = sheets.Sprint_Lessons_Log._rows.length;
+  const matRes = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          mode: 'core',
+          lessonCode: '[B-Ch.5] Read',
+          rowIndex: matRow,
+          audio_done: true,
+          scorePct: 100,
+          answers: [],
+        }),
+      },
+    }).getContent()
+  );
+  assert.equal(matRes.ok, true);
+  assert.equal(matRes.completed, true);
+  assert.equal(sheets.Sprint_Lessons_Log._rows[matRow - 1][2], 'Passed');
+
+  // Short Primer with 0% still completes ('Done') and queues missed item into MISSED_BANK:
+  const pRes = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          mode: 'primer',
+          lessonCode: '[Primer-2]',
+          rowIndex: 2,
+          scorePct: 0,
+          answers: [{ question_id: 'p1', prompt: 'Backfill?', selected_ids: ['b'], score: 0 }],
+        }),
+      },
+    }).getContent()
+  );
+  assert.equal(pRes.ok, true);
+  assert.equal(pRes.completed, true);
+  assert.equal(pRes.missedAdded, 1);
+  assert.equal(sheets.Short_Primers._rows[1][3], 'Done');
 });
 
 test('doGet returns Short_Primers + media recommendations and doPost updates Short_Primers status', () => {
@@ -505,7 +585,7 @@ test('setupStudyHubTabs creates Short_Primers and adds missing columns/keys non-
   const contractRow = sheets.Gemini_Updated_Data._rows.find((r) => r[0] === 'StudyHub_Contract');
   assert.ok(contractRow);
   const contract = JSON.parse(contractRow[1]);
-  assert.equal(contract.version, '2026-12-27');
+  assert.equal(contract.version, '2026-12-27-b');
   assert.ok(contract.tabs.Gemini_Updated_Data.includes('Missed_Bank_NotebookLM_Queue'));
 });
 
@@ -534,19 +614,25 @@ test('doGet returns missedBank.questions and doPost missed_drill resolves passed
   assert.equal(postRes.missedBankCount, 0);
 });
 
-test('[B-Finisher] Exam Gate merges both Open and Resolved MISSED_BANK: questions', () => {
+test('[B-Finisher] Exam Gate pulls Exam_Queue + Open MISSED_BANK: questions and excludes Resolved ones', () => {
   const sheets = defaultSheets();
   sheets.Sprint_Lessons_Log = createMockSheet([
     ['Lesson_Code', 'Title', 'Status', 'Audio_Done', 'Quiz_Questions', 'Answer_Key', 'Last_Attempt_Feedback_And_Next_Review', 'STICKING_POINT'],
     ['[B-Finisher]', 'Final Book Exam', 'Pending', 'FALSE', '[]', '', '', ''],
     ['MISSED_BANK:[B-Ch.1]:q1', 'Old Resolved Miss', 'Resolved', '', JSON.stringify({ id: 'q1', type: 'single_select', prompt: 'Q1?', options: [{ id: 'a', text: 'A' }], correct_ids: ['a'] }), '', '', ''],
-    ['MISSED_BANK:[B-Ch.2]:q2', 'Open Miss', 'Open', '', JSON.stringify({ id: 'q2', type: 'single_select', prompt: 'Q2?', options: [{ id: 'a', text: 'A' }], correct_ids: ['a'] }), '', '', ''],
+    ['MISSED_BANK:[B-Ch.2]:q2', 'Failed Recap Miss', 'Exam_Queue', '', JSON.stringify({ id: 'q2', type: 'single_select', prompt: 'Q2?', options: [{ id: 'a', text: 'A' }], correct_ids: ['a'] }), '', '', ''],
+    ['MISSED_BANK:[B-Ch.9]:q3', 'Late Open Miss', 'Open', '', JSON.stringify({ id: 'q3', type: 'single_select', prompt: 'Q3?', options: [{ id: 'a', text: 'A' }], correct_ids: ['a'] }), '', '', ''],
   ]);
 
   const ctx = loadCodeGs(sheets);
   const res = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
   assert.equal(res.currentLesson.isExamGate, true);
+  assert.equal(res.missedBank.examQueueCount, 1);
+  assert.equal(res.missedBank.count, 1);
   assert.equal(res.quizQuestions.length, 2);
+  assert.equal(res.quizQuestions[0].id, 'q2'); // Exam_Queue first
+  assert.equal(res.quizQuestions[0]._fromExamQueue, true);
+  assert.equal(res.quizQuestions[1].id, 'q3'); // Open second
 });
 
 test('streak freeze preserves streak on 1 missed day and toggle_duolingo updates Duolingo', () => {
@@ -844,7 +930,7 @@ test('real sheet schemas: tabular Gemini_Updated_Data, Sprint & Day fallback, HS
 
   // Sprint_Lessons_Log fallback + HSF exclusion + MISSED_BANK recovery + selected first
   assert.equal(res.currentLesson.code, '[B-Ch.2] Catch-Up Quiz (>= 80%)');
-  assert.equal(res.currentLesson.isDayB, true);
+  assert.equal(res.currentLesson.isDayB, false);
   assert.equal(res.pendingLessons[0].code, '[B-Ch.2] Catch-Up Quiz (>= 80%)');
   assert.equal(res.pendingLessons.some((p) => /hsf|work routine/i.test(p.code + ' ' + p.title)), false);
   assert.equal(res.missedBank.count, 1);
@@ -1256,4 +1342,24 @@ test('doGet auto-syncs StudyHub_Contract on version bump and queue_missed_bank_p
   assert.ok(push1.weakSpotsDocUrl);
   assert.equal(push1.weakSpotsDocUrl, push2.weakSpotsDocUrl);
   assert.equal(Object.keys(ctx.DocumentApp._docs).length, 1);
+});
+
+test('maybeGenerateMissingLesson_ reports NO_KEY when missing and enforces 3/day free-tier cap', () => {
+  const sheets = defaultSheets();
+  sheets.Sprint_Lessons_Log._rows[2][4] = '[]'; // Empty quizQuestions triggers fallback
+  const propsNoKey = { STUDYHUB_TOKEN: 'secret-test-token' };
+  const ctxNoKey = loadCodeGs(sheets, propsNoKey);
+  const resNoKey = JSON.parse(ctxNoKey.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(resNoKey.fallbackInfo.status, 'NO_KEY');
+  assert.equal(resNoKey.fallbackInfo.hasKey, false);
+
+  const propsCapped = {
+    STUDYHUB_TOKEN: 'secret-test-token',
+    GEMINI_API_KEY: 'AIzaTestFreeKey',
+    GEMINI_FALLBACK_USAGE: JSON.stringify({ date: '2026-12-17', count: 3, lastAtMs: 1 }),
+  };
+  const ctxCapped = loadCodeGs(sheets, propsCapped);
+  const resCapped = JSON.parse(ctxCapped.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(resCapped.fallbackInfo.status, 'DAILY_CAP');
+  assert.equal(resCapped.fallbackInfo.usedToday, 3);
 });

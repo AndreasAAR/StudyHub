@@ -44,7 +44,11 @@ function doGet(e) {
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     ensureStudyHubContractSynced_(ss);
-    const snap = buildStudySnapshot_(ss);
+    let snap = buildStudySnapshot_(ss);
+    const fallbackInfo = maybeGenerateMissingLesson_(ss, snap);
+    if (fallbackInfo && fallbackInfo.status === 'GENERATED') {
+      snap = buildStudySnapshot_(ss);
+    }
     const managedCourses = readManagedCourses_(ss);
     const workout = readWorkoutState_(ss);
 
@@ -72,6 +76,7 @@ function doGet(e) {
       workout: workout,
       newsDigest: snap.newsDigest,
       habits: snap.habits,
+      fallbackInfo: fallbackInfo,
       serverTime: new Date().toISOString(),
     });
   } catch (err) {
@@ -204,20 +209,34 @@ function dispatchPost_(ss, payload, now, todayIso) {
     return { ok: true, studyFlags: studyFlags, savedAt: now.toISOString() };
   }
 
+  if (payload.action === 'generate_fallback_lesson') {
+    const snapNow = buildStudySnapshot_(ss);
+    const fb = maybeGenerateMissingLesson_(ss, snapNow);
+    const snapAfter = fb && fb.status === 'GENERATED' ? buildStudySnapshot_(ss) : snapNow;
+    return {
+      ok: true,
+      fallbackInfo: fb,
+      studySnapshot: snapAfter,
+      savedAt: now.toISOString(),
+    };
+  }
+
   if (payload.action === 'queue_missed_bank_push') {
     const gemini = readGeminiStandardStudy_(ss);
     const activeArc = normalizeActiveArc_(gemini.Active_Study_Arc);
     const sprintNow = readSprintLessons_(ss, activeArc);
     const nbUrl = resolveNotebookUrl_(gemini.Pillar_Notebook_URLs, activeArc, sprintNow.currentLesson, gemini.Active_Book_Pipeline);
-    const missedNb = resolveMissedBankNotebookUrl_(sprintNow.missedBankItems, gemini, activeArc, nbUrl);
-    const brief = buildMissedBankBrief_(activeArc, sprintNow.missedBankItems, sprintNow.missedBankQuestions, missedNb);
+    const weakItems = sprintNow.missedBankItems.concat(sprintNow.examQueueItems || []);
+    const weakQuestions = sprintNow.missedBankQuestions.concat(sprintNow.examQueueQuestions || []);
+    const missedNb = resolveMissedBankNotebookUrl_(weakItems, gemini, activeArc, nbUrl);
+    const brief = buildMissedBankBrief_(activeArc, weakItems, weakQuestions, missedNb);
     const docUrl = syncWeakSpotsDoc_(brief.markdown);
     const status = payload.markSynced ? 'SYNCED' : 'PENDING_PUSH';
     writeMissedBankQueueRow_(ss, {
       todayIso: todayIso,
       nowIso: now.toISOString(),
       status: status,
-      openCount: sprintNow.missedBankCount,
+      openCount: weakItems.length,
       fingerprint: brief.fingerprint,
       targetNotebookUrl: missedNb,
       weakSpotsDocUrl: docUrl,
@@ -246,17 +265,22 @@ function dispatchPost_(ss, payload, now, todayIso) {
   }
 
   const scorePct = Number(payload.scorePct) || 0;
-  const passed = scorePct >= PASS_THRESHOLD_PCT;
+  const isExamGate = Boolean(payload.isExamGate || /^\[(B-Finisher|P\d+-Block\.\d+)\]/i.test(lessonCode));
+  const passed = answers.length === 0 ? true : (scorePct >= PASS_THRESHOLD_PCT);
+  const sectionCompleted = payload.mode === 'missed_drill' ? false : (!isExamGate || passed);
 
   // 1. Update Sprint_Lessons_Log (or Short_Primers / MISSED_BANK drill)
   const logResult = payload.mode === 'missed_drill'
     ? resolveMissedBankItems_(ss, answers, now.toISOString())
     : (payload.mode === 'primer'
         ? writePrimerAttempt_(ss, {
+            lessonCode: lessonCode,
             rowIndex: rowIndex,
+            answers: answers,
             passed: passed,
             scorePct: scorePct,
             todayIso: todayIso,
+            nowIso: now.toISOString(),
           })
         : writeSprintAttempt_(ss, {
             lessonCode: lessonCode,
@@ -265,6 +289,7 @@ function dispatchPost_(ss, payload, now, todayIso) {
             answers: answers,
             scorePct: scorePct,
             passed: passed,
+            isExamGate: isExamGate,
             isDayB: Boolean(payload.isDayB),
             todayIso: todayIso,
             nowIso: now.toISOString(),
@@ -272,24 +297,26 @@ function dispatchPost_(ss, payload, now, todayIso) {
 
   // 2. Update Streak_Goals: (Study and optional Duolingo rows only)
   const habits = updateStreakGoals_(ss, {
-    studyPassed: passed,
+    studyPassed: Boolean(sectionCompleted || passed),
     duolingoDone: payload.duolingoDone,
     todayIso: todayIso,
   });
 
   const sprintAfter = readSprintLessons_(ss);
-  if (logResult.missedAdded > 0 || (payload.mode === 'missed_drill' && logResult.resolvedCount > 0)) {
+  if ((logResult.missedAdded || 0) > 0 || (logResult.resolvedCount || 0) > 0 || (logResult.examQueued || 0) > 0) {
     try {
       const geminiAfter = readGeminiStandardStudy_(ss);
       const activeArcAfter = normalizeActiveArc_(geminiAfter.Active_Study_Arc);
       const nbAfter = resolveNotebookUrl_(geminiAfter.Pillar_Notebook_URLs, activeArcAfter, sprintAfter.currentLesson, geminiAfter.Active_Book_Pipeline);
-      const missedNbAfter = resolveMissedBankNotebookUrl_(sprintAfter.missedBankItems, geminiAfter, activeArcAfter, nbAfter);
-      const briefAfter = buildMissedBankBrief_(activeArcAfter, sprintAfter.missedBankItems, sprintAfter.missedBankQuestions, missedNbAfter);
+      const weakItemsAfter = sprintAfter.missedBankItems.concat(sprintAfter.examQueueItems || []);
+      const weakQuestionsAfter = sprintAfter.missedBankQuestions.concat(sprintAfter.examQueueQuestions || []);
+      const missedNbAfter = resolveMissedBankNotebookUrl_(weakItemsAfter, geminiAfter, activeArcAfter, nbAfter);
+      const briefAfter = buildMissedBankBrief_(activeArcAfter, weakItemsAfter, weakQuestionsAfter, missedNbAfter);
       writeMissedBankQueueRow_(ss, {
         todayIso: todayIso,
         nowIso: now.toISOString(),
-        status: sprintAfter.missedBankCount > 0 ? 'PENDING_PUSH' : 'SYNCED',
-        openCount: sprintAfter.missedBankCount,
+        status: weakItemsAfter.length > 0 ? 'PENDING_PUSH' : 'SYNCED',
+        openCount: weakItemsAfter.length,
         fingerprint: briefAfter.fingerprint,
         targetNotebookUrl: missedNbAfter,
         compiledSourceText: briefAfter.markdown,
@@ -302,9 +329,13 @@ function dispatchPost_(ss, payload, now, todayIso) {
   return {
     ok: true,
     passed: passed,
+    completed: sectionCompleted,
     scorePct: scorePct,
-    missedAdded: logResult.missedAdded,
+    missedAdded: logResult.missedAdded || 0,
+    resolvedCount: logResult.resolvedCount || 0,
+    examQueued: logResult.examQueued || 0,
     missedBankCount: studySnapshot.missedBank.count,
+    examQueueCount: studySnapshot.missedBank.examQueueCount,
     stickingPointCount: studySnapshot.stickingPoints.count,
     habits: habits,
     studySnapshot: studySnapshot,
@@ -473,7 +504,10 @@ function readSprintLessons_(ss, activeArc) {
 
   const missedBankItems = [];
   const missedBankQuestions = [];
+  const examQueueItems = [];
+  const examQueueQuestions = [];
   const allMissedQuestions = [];
+  const missedByKey = {};
   const stickingPointItems = [];
   const newsItems = [];
   const pendingLessons = [];
@@ -498,6 +532,7 @@ function readSprintLessons_(ss, activeArc) {
       : (codeColVal.indexOf('MISSED_BANK:') === 0 ? codeColVal : '');
     if (missedCode) {
       const statusVal = colStatus >= 0 ? String(r[colStatus] || '').trim().toLowerCase() : '';
+      if (statusVal === 'duplicate') continue;
       const rawQ = colQuiz >= 0 ? String(r[colQuiz] || '').trim() : '';
       let qObj = null;
       if (rawQ) {
@@ -515,22 +550,34 @@ function readSprintLessons_(ss, activeArc) {
           rubric: colFeedback >= 0 && r[colFeedback] ? String(r[colFeedback]) : 'Review your chapter notes.',
         };
       }
+      const srcMatch = missedCode.match(/^MISSED_BANK:(\[[^\]]+\]|[^:]+):/i);
+      const srcCode = srcMatch ? srcMatch[1] : '';
       qObj._missedRowIndex = i + 1;
+      qObj._missedKey = missedCode;
+      qObj._recapSourceCode = srcCode;
       if (!qObj.resource_url && colRemediationUrl >= 0 && r[colRemediationUrl]) {
         qObj.resource_url = String(r[colRemediationUrl]).trim();
       }
-      allMissedQuestions.push(qObj);
 
-      if (statusVal !== 'resolved' && statusVal !== 'passed') {
-        missedBankItems.push({
+      const bucket = (statusVal === 'exam_queue' || /exam/i.test(statusVal))
+        ? 'exam'
+        : ((statusVal === 'resolved' || statusVal === 'passed') ? 'resolved' : 'open');
+      const rank = bucket === 'exam' ? 3 : (bucket === 'open' ? 2 : 1);
+      const entry = {
+        rank: rank,
+        bucket: bucket,
+        item: {
           rowIndex: i + 1,
           code: missedCode,
+          sourceCode: srcCode,
+          status: bucket === 'exam' ? 'Exam_Queue' : (bucket === 'open' ? 'Open' : 'Resolved'),
           prompt: missedPrompt,
           feedback: colFeedback >= 0 ? String(r[colFeedback] || '') : '',
-        });
-        if (missedBankQuestions.length < 5) {
-          missedBankQuestions.push(qObj);
-        }
+        },
+        qObj: qObj,
+      };
+      if (!missedByKey[missedCode] || entry.rank >= missedByKey[missedCode].rank) {
+        missedByKey[missedCode] = entry;
       }
       continue;
     }
@@ -568,7 +615,7 @@ function readSprintLessons_(ss, activeArc) {
 
     totalLessons++;
     const statusStr = colStatus >= 0 ? String(r[colStatus] || '').trim().toLowerCase() : '';
-    const isPassed = statusStr === 'passed' || statusStr === 'done' || statusStr === 'complete' || /^\[x\]/i.test(statusStr);
+    const isPassed = statusStr === 'passed' || statusStr === 'done' || statusStr === 'complete' || statusStr === 'completed' || /^\[x\]/i.test(statusStr);
     if (isPassed) completedLessons++;
 
     const isLocked = /locked\s+until/i.test(statusStr);
@@ -589,8 +636,9 @@ function readSprintLessons_(ss, activeArc) {
       remediationUrl: colRemediationUrl >= 0 ? String(r[colRemediationUrl] || '').trim() : '',
       notebookUrl: colNotebookUrl >= 0 ? String(r[colNotebookUrl] || '').trim() : '',
       feedback: colFeedback >= 0 ? String(r[colFeedback] || '') : '',
-      isDayB: hasSticking,
+      isDayB: false,
       isLocked: isLocked,
+      isExamGate: /^\[(B-Finisher|P\d+-Block\.\d+)\]/i.test(isLongCode ? '' : rawCode),
       hasRichMaterial: Boolean(primaryMaterial),
       rawQuiz: colQuiz >= 0 ? String(r[colQuiz] || '') : '',
       rawAnswers: colAnswerKey >= 0 ? String(r[colAnswerKey] || '') : '',
@@ -609,7 +657,7 @@ function readSprintLessons_(ss, activeArc) {
           title: lessonObj.title,
           studyMaterial: lessonObj.studyMaterial,
           status: lessonObj.status,
-          quizQuestions: parseQuizQuestions_(lessonObj.rawQuiz, lessonObj.rawAnswers, false, lessonObj.feedback),
+          quizQuestions: parseQuizQuestions_(lessonObj.rawQuiz, lessonObj.rawAnswers),
         });
       } else {
         const pendingItem = {
@@ -619,11 +667,12 @@ function readSprintLessons_(ss, activeArc) {
           studyMaterial: lessonObj.studyMaterial,
           status: lessonObj.status,
           audio_done: lessonObj.audio_done,
-          isDayB: lessonObj.isDayB,
+          isDayB: false,
           isLocked: lessonObj.isLocked,
+          isExamGate: lessonObj.isExamGate,
           remediationUrl: lessonObj.remediationUrl,
           notebookUrl: lessonObj.notebookUrl,
-          quizQuestions: parseQuizQuestions_(lessonObj.rawQuiz, lessonObj.rawAnswers, lessonObj.isDayB, lessonObj.feedback),
+          quizQuestions: parseQuizQuestions_(lessonObj.rawQuiz, lessonObj.rawAnswers),
         };
         if (isLocked) lockedPendingLessons.push(pendingItem);
         else pendingLessons.push(pendingItem);
@@ -638,44 +687,92 @@ function readSprintLessons_(ss, activeArc) {
     }
   }
 
-  // Day A vs Day B alternation: if open STICKING_POINTs exist and >= 3 cap reached,
-  // prioritize oldest unfinished STICKING_POINT; otherwise prefer active-arc match.
-  const selected = (stickingPointItems.length >= 3 && oldestStickingLesson)
-    ? oldestStickingLesson
-    : (arcMatchedPendingLesson || oldestStickingLesson || firstPendingLesson || (lockedPendingLessons.length ? lockedPendingLessons[0] : null));
+  Object.keys(missedByKey).forEach(function (k) {
+    const entry = missedByKey[k];
+    allMissedQuestions.push(entry.qObj);
+    if (entry.bucket === 'exam') {
+      examQueueItems.push(entry.item);
+      const eq = Object.assign({}, entry.qObj, { _fromExamQueue: true });
+      examQueueQuestions.push(eq);
+    } else if (entry.bucket === 'open') {
+      missedBankItems.push(entry.item);
+      missedBankQuestions.push(entry.qObj);
+    }
+  });
+
+  // Helper: attach up to 2 Open MISSED_BANK questions from earlier lessons for intermittent repetition
+  const enrichLessonQuestions = function (lessonItem, baseQuestions) {
+    const base = Array.isArray(baseQuestions) ? baseQuestions.slice() : [];
+    if (lessonItem.isExamGate) {
+      const seen = {};
+      base.forEach(function (q) { seen[String(q.id || '') + '|' + String(q.prompt || '')] = true; });
+      const examPool = examQueueQuestions.concat(missedBankQuestions);
+      examPool.forEach(function (mq) {
+        const sig = String(mq.id || '') + '|' + String(mq.prompt || '');
+        if (!seen[sig]) {
+          seen[sig] = true;
+          base.push(Object.assign({}, mq));
+        }
+      });
+      lessonItem.recapCount = 0;
+      lessonItem.examMissedCount = examPool.length;
+      return base;
+    }
+    if (base.length === 0 || missedBankQuestions.length === 0) {
+      lessonItem.recapCount = 0;
+      return base;
+    }
+    const seen = {};
+    base.forEach(function (q) { seen[String(q.prompt || '').trim().toLowerCase()] = true; });
+    let added = 0;
+    const myCode = String(lessonItem.code || '').trim().toLowerCase();
+    for (let m = 0; m < missedBankQuestions.length && added < 2; m++) {
+      const mq = missedBankQuestions[m];
+      const src = String(mq._recapSourceCode || '').trim().toLowerCase();
+      if (src && myCode && (src === myCode || myCode.indexOf(src) === 0)) continue;
+      const pSig = String(mq.prompt || '').trim().toLowerCase();
+      if (pSig && seen[pSig]) continue;
+      if (pSig) seen[pSig] = true;
+      base.push(Object.assign({}, mq, {
+        _isInterleavedRecap: true,
+        _recapSourceCode: mq._recapSourceCode || 'Earlier',
+      }));
+      added++;
+    }
+    lessonItem.recapCount = added;
+    return base;
+  };
+
+  // Forward-first selection: never let a prior miss block chapter progression
+  const selected = arcMatchedPendingLesson || firstPendingLesson || (lockedPendingLessons.length ? lockedPendingLessons[0] : null);
 
   let quizQuestions = [];
   if (selected) {
-    quizQuestions = selected.rawQuiz !== undefined
-      ? parseQuizQuestions_(selected.rawQuiz, selected.rawAnswers, selected.isDayB, selected.feedback)
+    const rawParsed = selected.rawQuiz !== undefined
+      ? parseQuizQuestions_(selected.rawQuiz, selected.rawAnswers)
       : (selected.quizQuestions || []);
-    // Exam Gate mode ([B-Finisher] or [Px-Block.N]): merge ALL historical MISSED_BANK: questions
-    if (/^\[(B-Finisher|P\d+-Block\.\d+)\]/i.test(selected.code)) {
-      selected.isExamGate = true;
-      const seenIds = {};
-      quizQuestions.forEach(function (q) { seenIds[String(q.id)] = true; });
-      allMissedQuestions.forEach(function (mq) {
-        if (!seenIds[String(mq.id)]) {
-          seenIds[String(mq.id)] = true;
-          quizQuestions.push(mq);
-        }
-      });
-    }
+    quizQuestions = enrichLessonQuestions(selected, rawParsed);
     delete selected.rawQuiz;
     delete selected.rawAnswers;
   }
 
-  // Keep selected currentLesson first in pendingLessons so UI opens directly on it
+  // Enrich all pending lessons with intermittent recaps (or exam misses for exam gates)
   const orderedPending = pendingLessons.concat(lockedPendingLessons);
+  orderedPending.forEach(function (item) {
+    item.quizQuestions = enrichLessonQuestions(item, item.quizQuestions);
+  });
+
+  // Keep selected currentLesson first in pendingLessons so UI opens directly on it
   if (selected && orderedPending.length > 1) {
     const selIdx = orderedPending.findIndex(function (p) { return p.rowIndex === selected.rowIndex; });
     if (selIdx > 0) {
       const moved = orderedPending.splice(selIdx, 1)[0];
       if (selected.isExamGate) moved.isExamGate = true;
+      moved.recapCount = selected.recapCount || 0;
       moved.quizQuestions = quizQuestions;
       orderedPending.unshift(moved);
-    } else if (selIdx === 0 && selected.isExamGate) {
-      orderedPending[0].isExamGate = true;
+    } else if (selIdx === 0) {
+      orderedPending[0].recapCount = selected.recapCount || 0;
       orderedPending[0].quizQuestions = quizQuestions;
     }
   }
@@ -685,7 +782,10 @@ function readSprintLessons_(ss, activeArc) {
     quizQuestions: quizQuestions,
     missedBankCount: missedBankItems.length,
     missedBankItems: missedBankItems.slice(0, 20),
-    missedBankQuestions: missedBankQuestions,
+    missedBankQuestions: missedBankQuestions.slice(0, 8),
+    examQueueCount: examQueueItems.length,
+    examQueueItems: examQueueItems.slice(0, 30),
+    examQueueQuestions: examQueueQuestions,
     stickingPointCount: stickingPointItems.length,
     stickingPointItems: stickingPointItems.slice(0, 3),
     newsItems: newsItems,
@@ -696,7 +796,7 @@ function readSprintLessons_(ss, activeArc) {
   };
 }
 
-function parseQuizQuestions_(rawQuiz, rawAnswers, isDayB, feedbackStr) {
+function parseQuizQuestions_(rawQuiz, rawAnswers) {
   let questions = [];
   if (rawQuiz) {
     try {
@@ -718,27 +818,51 @@ function parseQuizQuestions_(rawQuiz, rawAnswers, isDayB, feedbackStr) {
       });
     }
   }
+  return questions;
+}
 
-  // Failed-only re-testing on Day B STICKING_POINT recaps
-  if (isDayB && feedbackStr) {
-    const failedIds = {};
-    const matches = feedbackStr.match(/MISSED:([a-zA-Z0-9_-]+)/g) || [];
-    matches.forEach(function (m) {
-      failedIds[m.replace('MISSED:', '')] = true;
-    });
-    const failedKeys = Object.keys(failedIds);
-    if (failedKeys.length > 0) {
-      const filtered = questions.filter(function (q) { return Boolean(failedIds[String(q.id)]); });
-      if (filtered.length > 0) questions = filtered;
+function upsertMissedBankRow_(sheet, headers, opts) {
+  const exactCode = findExactCol_(headers, ['lesson_code', 'code', 'lesson_id', 'id']);
+  const colCode = exactCode >= 0 ? exactCode : 0;
+  const colTitle = findCol_(headers, ['title', 'topic', 'chapter', 'lesson_title']);
+  const colStatus = findCol_(headers, ['status', 'state']);
+  const colQuiz = findCol_(headers, ['quiz_questions', 'quiz questions', 'questions']);
+  const colFeedback = findCol_(headers, ['last_attempt_feedback_and_next_review', 'feedback', 'next_review']);
+
+  const missedKey = 'MISSED_BANK:' + opts.lessonCode + ':' + opts.questionId;
+  const allRows = sheet.getDataRange().getValues();
+  for (let r = 1; r < allRows.length; r++) {
+    const c0 = String(allRows[r][0] || '').trim();
+    const cCode = colCode >= 0 ? String(allRows[r][colCode] || '').trim() : '';
+    if (c0 === missedKey || cCode === missedKey) {
+      const prevSt = colStatus >= 0 ? String(allRows[r][colStatus] || '').trim().toLowerCase() : '';
+      const nextSt = (prevSt === 'open' || prevSt === 'exam_queue') ? 'Exam_Queue' : 'Open';
+      if (colStatus >= 0) sheet.getRange(r + 1, colStatus + 1).setValue(nextSt);
+      if (colQuiz >= 0 && opts.question) sheet.getRange(r + 1, colQuiz + 1).setValue(JSON.stringify(opts.question));
+      if (colFeedback >= 0) {
+        sheet.getRange(r + 1, colFeedback + 1).setValue(
+          opts.nowIso + (nextSt === 'Exam_Queue' ? ' | Repeat miss -> Queued for End-of-Arc Exam' : ' | Selected: ' + JSON.stringify(opts.selectedIds || []))
+        );
+      }
+      return { added: false, escalated: nextSt === 'Exam_Queue' };
     }
   }
 
-  return questions;
+  const row = new Array(headers.length).fill('');
+  row[0] = missedKey;
+  if (colCode > 0 && colCode < row.length) row[colCode] = missedKey;
+  if (colTitle >= 0 && colTitle < row.length) row[colTitle] = opts.prompt || '';
+  else if (headers.length > 1) row[1] = opts.prompt || '';
+  if (colStatus >= 0) row[colStatus] = 'Open';
+  if (colQuiz >= 0 && opts.question) row[colQuiz] = JSON.stringify(opts.question);
+  if (colFeedback >= 0) row[colFeedback] = opts.nowIso + ' | Selected: ' + JSON.stringify(opts.selectedIds || []);
+  sheet.appendRow(row);
+  return { added: true, escalated: false };
 }
 
 function writeSprintAttempt_(ss, info) {
   const sheet = getAllowedSheet_(ss, ALLOWED_TABS.SPRINT_LESSONS_LOG);
-  if (!sheet) return { missedAdded: 0 };
+  if (!sheet) return { missedAdded: 0, resolvedCount: 0, examQueued: 0 };
 
   const headers = sheet.getDataRange().getValues()[0];
   const colStatus = findCol_(headers, ['status', 'state']);
@@ -746,58 +870,80 @@ function writeSprintAttempt_(ss, info) {
   const colAudio = findCol_(headers, ['audio_done', 'audio', 'listened']);
   const colFeedback = findCol_(headers, ['last_attempt_feedback_and_next_review', 'feedback', 'next_review']);
   const colSticking = findCol_(headers, ['sticking_point', 'sticking point']);
-  const colRemediationUrl = findCol_(headers, ['remediation_url', 'resource_url', 'external_resource']);
-  const colNotebookUrl = findCol_(headers, ['notebooklm_url', 'notebook_url', 'notebooklm']);
 
-  const failedIds = info.answers
+  const regularAnswers = info.answers.filter(function (a) { return !(Number(a.missedRowIndex) >= 2); });
+  const recapAnswers = info.answers.filter(function (a) { return Number(a.missedRowIndex) >= 2; });
+
+  const failedIds = regularAnswers
     .filter(function (a) { return Number(a.score) < 1; })
     .map(function (a) { return 'MISSED:' + a.question_id; });
 
+  const isCompleted = !info.isExamGate || info.passed;
+  const statusLabel = info.isExamGate
+    ? (info.passed ? 'Passed' : 'Pending')
+    : (info.passed ? 'Passed' : 'Done');
+
   const feedbackSummary = [
     info.todayIso,
-    'Score: ' + info.scorePct + '%',
-    info.passed ? 'PASSED' : 'RETRY',
+    info.answers.length === 0 ? 'Material Checked Off' : ('Score: ' + info.scorePct + '%'),
+    statusLabel.toUpperCase(),
     failedIds.length ? failedIds.join(', ') : 'All correct',
   ].join(' | ');
 
   if (info.rowIndex >= 2) {
     if (colAudio >= 0) sheet.getRange(info.rowIndex, colAudio + 1).setValue(info.audioDone ? 'TRUE' : 'FALSE');
-    if (colStatus >= 0) sheet.getRange(info.rowIndex, colStatus + 1).setValue(info.passed ? 'Passed' : 'STICKING_POINT');
+    if (colStatus >= 0) sheet.getRange(info.rowIndex, colStatus + 1).setValue(statusLabel);
     if (colFeedback >= 0) sheet.getRange(info.rowIndex, colFeedback + 1).setValue(feedbackSummary);
-    if (colSticking >= 0 && info.passed) sheet.getRange(info.rowIndex, colSticking + 1).setValue('');
-    if (colMaterial >= 0 && info.passed) sheet.getRange(info.rowIndex, colMaterial + 1).setValue('');
+    if (colSticking >= 0 && isCompleted) sheet.getRange(info.rowIndex, colSticking + 1).setValue('');
+    if (colMaterial >= 0 && isCompleted) sheet.getRange(info.rowIndex, colMaterial + 1).setValue('');
   }
 
-  // Append permanent MISSED_BANK: rows for any item scoring < 1.0
-  const exactCode = findExactCol_(headers, ['lesson_code', 'code', 'lesson_id', 'id']);
-  const colCode = exactCode >= 0 ? exactCode : 0;
-  const colTitle = findCol_(headers, ['title', 'topic', 'chapter', 'lesson_title']);
-  const colQuiz = findCol_(headers, ['quiz_questions', 'quiz questions', 'questions']);
   let missedAdded = 0;
-  info.answers.forEach(function (a) {
-    if (Number(a.score) < 1) {
-      const row = new Array(headers.length).fill('');
-      const missedKey = 'MISSED_BANK:' + info.lessonCode + ':' + a.question_id;
-      row[0] = missedKey;
-      if (colCode > 0 && colCode < row.length) row[colCode] = missedKey;
-      if (colTitle >= 0 && colTitle < row.length) row[colTitle] = a.prompt || '';
-      else if (headers.length > 1) row[1] = a.prompt || '';
-      if (colStatus >= 0) row[colStatus] = 'Open';
-      if (colQuiz >= 0 && a.question) row[colQuiz] = JSON.stringify(a.question);
-      if (colFeedback >= 0) row[colFeedback] = info.nowIso + ' | Selected: ' + JSON.stringify(a.selected_ids || []);
-      sheet.appendRow(row);
-      missedAdded++;
+  let resolvedCount = 0;
+  let examQueued = 0;
+
+  // 1. Handle interleaved recap answers (or Exam Gate missed-bank items):
+  //    Pass -> Resolved; Fail after recap -> Exam_Queue for End-of-Arc Exam.
+  recapAnswers.forEach(function (a) {
+    const rowIdx = Number(a.missedRowIndex) || 0;
+    if (rowIdx < 2) return;
+    if (Number(a.score) >= 1) {
+      if (colStatus >= 0) sheet.getRange(rowIdx, colStatus + 1).setValue('Resolved');
+      if (colFeedback >= 0) sheet.getRange(rowIdx, colFeedback + 1).setValue(info.todayIso + ' | Cleared on recap');
+      resolvedCount++;
+    } else {
+      if (colStatus >= 0) sheet.getRange(rowIdx, colStatus + 1).setValue('Exam_Queue');
+      if (colFeedback >= 0) sheet.getRange(rowIdx, colFeedback + 1).setValue(info.todayIso + ' | Failed recap -> Queued for End-of-Arc Exam');
+      examQueued++;
     }
   });
 
-  // Auto-resolve matching Open MISSED_BANK: rows for questions answered correctly in this attempt
+  // 2. Upsert deduplicated MISSED_BANK: rows for regular lesson misses
+  regularAnswers.forEach(function (a) {
+    if (Number(a.score) < 1) {
+      const up = upsertMissedBankRow_(sheet, headers, {
+        lessonCode: info.lessonCode,
+        questionId: a.question_id,
+        prompt: a.prompt,
+        question: a.question,
+        selectedIds: a.selected_ids,
+        nowIso: info.nowIso,
+      });
+      if (up.added) missedAdded++;
+      if (up.escalated) examQueued++;
+    }
+  });
+
+  // 3. Auto-resolve matching Open MISSED_BANK: rows for questions answered correctly in this lesson
+  const exactCode = findExactCol_(headers, ['lesson_code', 'code', 'lesson_id', 'id']);
+  const colCode = exactCode >= 0 ? exactCode : 0;
   const passedIds = {};
-  info.answers.forEach(function (a) {
+  regularAnswers.forEach(function (a) {
     if (Number(a.score) >= 1 && a.question_id) {
       passedIds[String(a.question_id)] = true;
     }
   });
-  if ((info.passed || Object.keys(passedIds).length > 0) && info.lessonCode && colStatus >= 0) {
+  if (Object.keys(passedIds).length > 0 && info.lessonCode && colStatus >= 0) {
     const allRows = sheet.getDataRange().getValues();
     const prefix = 'MISSED_BANK:' + info.lessonCode + ':';
     for (let r = 1; r < allRows.length; r++) {
@@ -808,53 +954,83 @@ function writeSprintAttempt_(ss, info) {
       const st = String(allRows[r][colStatus] || '').trim().toLowerCase();
       if (st === 'resolved' || st === 'passed') continue;
       const qSuffix = mbKey.slice(prefix.length);
-      if (passedIds[qSuffix] || (info.passed && info.scorePct >= 100)) {
+      if (passedIds[qSuffix]) {
         sheet.getRange(r + 1, colStatus + 1).setValue('Resolved');
         if (colFeedback >= 0) {
-          sheet.getRange(r + 1, colFeedback + 1).setValue(info.todayIso + ' | Auto-resolved on lesson pass (' + info.scorePct + '%)');
+          sheet.getRange(r + 1, colFeedback + 1).setValue(info.todayIso + ' | Auto-resolved on lesson completion (' + info.scorePct + '%)');
         }
+        resolvedCount++;
       }
     }
   }
 
-  return { missedAdded: missedAdded };
+  return { missedAdded: missedAdded, resolvedCount: resolvedCount, examQueued: examQueued };
 }
 
 function resolveMissedBankItems_(ss, answers, nowIso) {
   const sheet = getAllowedSheet_(ss, ALLOWED_TABS.SPRINT_LESSONS_LOG);
-  if (!sheet) return { missedAdded: 0, resolvedCount: 0 };
+  if (!sheet) return { missedAdded: 0, resolvedCount: 0, examQueued: 0 };
   const headers = sheet.getDataRange().getValues()[0];
   const colStatus = findCol_(headers, ['status', 'state']);
   const colFeedback = findCol_(headers, ['last_attempt_feedback_and_next_review', 'feedback', 'next_review']);
 
   let resolvedCount = 0;
+  let examQueued = 0;
   answers.forEach(function (a) {
     const rowIdx = Number(a.missedRowIndex) || 0;
-    if (rowIdx >= 2 && Number(a.score) >= 1) {
+    if (rowIdx < 2) return;
+    if (Number(a.score) >= 1) {
       if (colStatus >= 0) sheet.getRange(rowIdx, colStatus + 1).setValue('Resolved');
       if (colFeedback >= 0) sheet.getRange(rowIdx, colFeedback + 1).setValue(nowIso + ' | Resolved in Drill');
       resolvedCount++;
+    } else {
+      if (colStatus >= 0) sheet.getRange(rowIdx, colStatus + 1).setValue('Exam_Queue');
+      if (colFeedback >= 0) sheet.getRange(rowIdx, colFeedback + 1).setValue(nowIso + ' | Failed recap -> Queued for End-of-Arc Exam');
+      examQueued++;
     }
   });
-  return { missedAdded: 0, resolvedCount: resolvedCount };
+  return { missedAdded: 0, resolvedCount: resolvedCount, examQueued: examQueued };
 }
 
 function writePrimerAttempt_(ss, info) {
   const sheet = getAllowedSheet_(ss, ALLOWED_TABS.SHORT_PRIMERS);
-  if (!sheet || info.rowIndex < 2) return { missedAdded: 0 };
+  if (!sheet || info.rowIndex < 2) return { missedAdded: 0, resolvedCount: 0, examQueued: 0 };
   const headers = sheet.getDataRange().getValues()[0];
   const colStatus = findCol_(headers, ['status', 'state']);
   const colMaterial = findCol_(headers, ['study_material', 'study material', 'theory', 'guide']);
   const colFeedback = findCol_(headers, ['last_attempt_feedback_and_next_review', 'feedback', 'next_review']);
 
-  if (colStatus >= 0) sheet.getRange(info.rowIndex, colStatus + 1).setValue(info.passed ? 'Passed' : 'RETRY');
-  if (colMaterial >= 0 && info.passed) sheet.getRange(info.rowIndex, colMaterial + 1).setValue('');
+  const statusLabel = info.passed ? 'Passed' : 'Done';
+  if (colStatus >= 0) sheet.getRange(info.rowIndex, colStatus + 1).setValue(statusLabel);
+  if (colMaterial >= 0) sheet.getRange(info.rowIndex, colMaterial + 1).setValue('');
   if (colFeedback >= 0) {
     sheet.getRange(info.rowIndex, colFeedback + 1).setValue(
-      info.todayIso + ' | Score: ' + info.scorePct + '% | ' + (info.passed ? 'PASSED' : 'RETRY')
+      info.todayIso + ' | Score: ' + info.scorePct + '% | ' + statusLabel.toUpperCase()
     );
   }
-  return { missedAdded: 0 };
+
+  let missedAdded = 0;
+  let examQueued = 0;
+  const answers = Array.isArray(info.answers) ? info.answers : [];
+  const sprintSheet = getAllowedSheet_(ss, ALLOWED_TABS.SPRINT_LESSONS_LOG);
+  if (sprintSheet && answers.length > 0) {
+    const sHeaders = sprintSheet.getDataRange().getValues()[0];
+    answers.forEach(function (a) {
+      if (Number(a.score) < 1) {
+        const up = upsertMissedBankRow_(sprintSheet, sHeaders, {
+          lessonCode: info.lessonCode || '[Primer]',
+          questionId: a.question_id,
+          prompt: a.prompt,
+          question: a.question,
+          selectedIds: a.selected_ids,
+          nowIso: info.nowIso || info.todayIso,
+        });
+        if (up.added) missedAdded++;
+        if (up.escalated) examQueued++;
+      }
+    });
+  }
+  return { missedAdded: missedAdded, resolvedCount: 0, examQueued: examQueued };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1376,7 +1552,7 @@ function saveStudioCheckoffs_(payload, now) {
 
 function readStudyFlags_() {
   const props = PropertiesService.getScriptProperties();
-  const empty = { audioDone: {}, mediaWatched: {}, newsRead: {} };
+  const empty = { audioDone: {}, mediaWatched: {}, newsRead: {}, theoryRead: {} };
   try {
     const parsed = JSON.parse(props.getProperty('STUDY_FLAGS') || '{}');
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -1384,6 +1560,7 @@ function readStudyFlags_() {
         audioDone: (parsed.audioDone && typeof parsed.audioDone === 'object') ? parsed.audioDone : {},
         mediaWatched: (parsed.mediaWatched && typeof parsed.mediaWatched === 'object') ? parsed.mediaWatched : {},
         newsRead: (parsed.newsRead && typeof parsed.newsRead === 'object') ? parsed.newsRead : {},
+        theoryRead: (parsed.theoryRead && typeof parsed.theoryRead === 'object') ? parsed.theoryRead : {},
       };
     }
   } catch (_) {}
@@ -1396,7 +1573,7 @@ function saveStudyFlag_(ss, payload, now) {
   const kind = String((payload && payload.kind) || '').trim();
   const key = String((payload && payload.key) || '').trim();
   const val = Boolean(payload && payload.value);
-  if ((kind === 'audioDone' || kind === 'mediaWatched' || kind === 'newsRead') && key) {
+  if ((kind === 'audioDone' || kind === 'mediaWatched' || kind === 'newsRead' || kind === 'theoryRead') && key) {
     const bucket = flags[kind];
     if (val) bucket[key] = true;
     else delete bucket[key];
@@ -1448,8 +1625,10 @@ function buildStudySnapshot_(ss) {
     });
   }
 
-  const missedNotebookUrl = resolveMissedBankNotebookUrl_(sprint.missedBankItems, gemini, activeArc, notebookUrl);
-  const missedBrief = buildMissedBankBrief_(activeArc, sprint.missedBankItems, sprint.missedBankQuestions, missedNotebookUrl);
+  const weakItems = sprint.missedBankItems.concat(sprint.examQueueItems || []);
+  const weakQuestions = sprint.missedBankQuestions.concat(sprint.examQueueQuestions || []);
+  const missedNotebookUrl = resolveMissedBankNotebookUrl_(weakItems, gemini, activeArc, notebookUrl);
+  const missedBrief = buildMissedBankBrief_(activeArc, weakItems, weakQuestions, missedNotebookUrl);
   const missedSyncState = readMissedBankSyncState_(gemini, missedBrief.fingerprint);
   const shortPrimers = readShortPrimers_(ss, gemini);
   const newsItems = parseNewsDigest_(gemini);
@@ -1466,7 +1645,10 @@ function buildStudySnapshot_(ss) {
     quizQuestions: sprint.quizQuestions,
     missedBank: {
       count: sprint.missedBankCount,
+      examQueueCount: sprint.examQueueCount || 0,
+      totalWeakCount: weakItems.length,
       items: sprint.missedBankItems,
+      examQueueItems: sprint.examQueueItems || [],
       questions: sprint.missedBankQuestions,
       notebookUrl: missedNotebookUrl,
       docUrl: PropertiesService.getScriptProperties().getProperty('WEAK_SPOTS_DOC_URL') || '',
@@ -1666,30 +1848,167 @@ function isDate_(val) {
  * `Study_Material`), and `Gemini_Updated_Data` keys exist deterministically.
  */
 const STUDYHUB_CONTRACT = {
-  version: '2026-12-27',
+  version: '2026-12-27-b',
   tabs: {
-    Sprint_Lessons_Log: 'Lesson_Code ([B-Ch.N], [B-Ext.1], [B-Finisher], [BP-D.N], [P1-D.N], [TP-D.N]), Title, Study_Material (1500-2500w Markdown), Status (Pending|Passed|STICKING_POINT), Audio_Done, Quiz_Questions (5-10 JSON: single_select, multi_select, open_ended with rubric), Remediation_URL',
-    Short_Primers: 'Primer_Code ([Primer-N]), Title, Summary, Study_Material (Markdown+Mermaid, zero internal/work project specifics), Status, Quiz_Questions (5-10 JSON)',
+    Sprint_Lessons_Log: 'Lesson_Code ([B-Ch.N], [B-Ext.1], [B-Finisher], [BP-D.N], [P1-D.N], [TP-D.N]), Title, Study_Material (1500-2500w Markdown), Status (Pending|Passed|Done|Open|Exam_Queue|Resolved), Audio_Done, Quiz_Questions (5-10 JSON: single_select, multi_select, open_ended with rubric), Remediation_URL',
+    Short_Primers: 'Primer_Code ([Primer-N]), Title, Summary, Study_Material (Markdown+Mermaid, zero internal/work project specifics), Status (Pending|Passed|Done), Quiz_Questions (5-10 JSON)',
     Gemini_Updated_Data: '[Owner: Standard_Study] keys: Study_Media_Recommendations, Primer_Media_Recommendations (prefer Zachary Huang & similar visual/whiteboard system-design creators like ByteByteGo, Hussein Nasser, ArjanCodes, 3Blue1Brown; instructional tech videos only, NO founder-hype podcasts), Tech_News_Digest (JSON array), Missed_Bank_NotebookLM_Queue (JSON sync queue), Primer_Notebook_URL, News_Notebook_URL',
     Tech_Curriculum_Tracker: 'Course, Provider, Next_Chunk ([DLAI-x.y]), URL, Status (In Progress|Ongoing|Completed)',
   },
   rules: [
     'Scope isolation: Read/write ONLY [Owner: Standard_Study] rows, Sprint_Lessons_Log, Short_Primers, and Tech_Curriculum_Tracker. NEVER touch HSF_MAD_Pulse, HSF_Work_Mastery_And_Goals, or _Human_* tabs.',
+    'Single-pass chapter & session completion: One combined row per chapter/session (do NOT split into separate Read/Audio/Quiz rows). Checking off material + completing the quiz once marks the section Done/Passed and advances immediately — NEVER trap a chapter in STICKING_POINT or create single-question remnant quizzes.',
+    'Intermittent repetition -> Final Exam: Missed questions are saved once to MISSED_BANK: (Status=Open) and automatically interleaved (1-2 per quiz) into upcoming chapters/sessions for spaced repetition; passing a recap marks Resolved, while failing a recap moves it to Status=Exam_Queue so it lands in the End-of-Arc Exam ([B-Finisher] / [Px-Block.N]).',
     'Never put paragraphs in Lesson_Code; keep Lesson_Code short.',
     'Quiz_Questions must always be a valid JSON array of 5 or 10 items (never plain-text numbered lists). Prefer scenario / "debug this" questions over definition trivia.',
-    'Delayed recall: Keep today\'s new Study_Material on the new row while keeping the previous session\'s lesson Pending for today\'s quiz.',
-    'Contrastive Day B: On STICKING_POINT recaps, explicitly contrast confused concepts using > ⚠️ **Pitfall:** callouts.',
     'Chunked visuals: Place 2-3 small, focused ```mermaid diagrams (3-7 nodes each) directly inside the sections they explain, rather than one large graph.',
     'Synthesis: End Study_Material with 1 concise integration ```mermaid diagram (when modules connect) OR a decision-tree ```mermaid flowchart / comparison table (when contrasting alternatives).',
     'Pedagogic clarity: Teach from first principles with a distinct theme/analogy, define acronyms on first use, and use > callouts + comparison tables only where they genuinely clarify.',
     'Media curation: For Study_Media_Recommendations and Primer_Media_Recommendations, prioritize Zachary Huang and similar visual/animated whiteboard & system-diagram educators (e.g., Zachary Huang, ByteByteGo, Hussein Nasser, ArjanCodes, 3Blue1Brown). Strictly exclude founder-hype, career-bio, or circle-jerk interview podcasts.',
     'NotebookLM URLs: Write active notebook URLs into Pillar_Notebook_URLs, Primer_Notebook_URL, and News_Notebook_URL in Gemini_Updated_Data (or NotebookLM_URL per row).',
     'Start NotebookLM source docs with "# TITLE: [<Lesson_Code>] Weak Spots — <Topic>".',
-    'For [B-Finisher] / [Px-Block.N], compile all Open + Resolved MISSED_BANK: items, cluster into 2-4 common conceptual gaps, and start Study_Material with "# TITLE: [B-Finisher] <Arc> — Weak Spots & Exam Prep".',
+    'For [B-Finisher] / [Px-Block.N], compile all Exam_Queue + Open MISSED_BANK: items, cluster into 2-4 common conceptual gaps, and start Study_Material with "# TITLE: [B-Finisher] <Arc> — Weak Spots & Exam Prep".',
     'Missed_Bank_NotebookLM_Queue: When status is QUEUED or PENDING_PUSH, expand its brief into a "# TITLE: [Weak-Spots] <Arc>" synthesis source (explaining traps from first principles for NotebookLM Comic/Video/Audio) and output/save it before setting status to SYNCED.',
     'Tech_News_Digest: Update 1-2x/week max with high-signal OpenShift/K8s, Iceberg/dbt, EU infra, or production AI engineering items.',
   ],
 };
+
+function maybeGenerateMissingLesson_(ss, snap) {
+  const props = PropertiesService.getScriptProperties();
+  const apiKey = String(props.getProperty('GEMINI_API_KEY') || '').trim();
+  const tz = Session.getScriptTimeZone();
+  const now = new Date();
+  const todayIso = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+  const nowMs = now.getTime();
+  const dailyCap = 3;
+
+  let usage = { date: todayIso, count: 0, lastAtMs: 0 };
+  try {
+    const rawU = props.getProperty('GEMINI_FALLBACK_USAGE');
+    if (rawU) {
+      const parsedU = JSON.parse(rawU);
+      if (parsedU && parsedU.date === todayIso) {
+        usage.count = Number(parsedU.count) || 0;
+        usage.lastAtMs = Number(parsedU.lastAtMs) || 0;
+      }
+    }
+  } catch (_) {}
+
+  const lesson = snap && snap.currentLesson;
+  const code = lesson ? String(lesson.code || '') : '';
+  const isProject = /^\[(BP|TP)-D\.\d+\]/i.test(code);
+  const hasTheory = Boolean(lesson && String(lesson.studyMaterial || '').trim());
+  const hasQuiz = Boolean(snap && Array.isArray(snap.quizQuestions) && snap.quizQuestions.length > 0);
+
+  if (!lesson || isProject || (hasTheory && hasQuiz)) {
+    return { status: 'OK', hasKey: Boolean(apiKey), usedToday: usage.count, dailyCap: dailyCap, message: '' };
+  }
+  if (!apiKey) {
+    return {
+      status: 'NO_KEY',
+      hasKey: false,
+      usedToday: usage.count,
+      dailyCap: dailyCap,
+      message: 'GEMINI_API_KEY not set in Apps Script ScriptProperties — using manual fallback.',
+    };
+  }
+  if (usage.count >= dailyCap) {
+    return {
+      status: 'DAILY_CAP',
+      hasKey: true,
+      usedToday: usage.count,
+      dailyCap: dailyCap,
+      message: 'Free-tier safety cap reached (' + usage.count + '/' + dailyCap + ' today) — using manual fallback.',
+    };
+  }
+  if (typeof UrlFetchApp === 'undefined') {
+    return { status: 'UNAVAILABLE', hasKey: true, usedToday: usage.count, dailyCap: dailyCap, message: 'UrlFetchApp unavailable.' };
+  }
+  if (usage.lastAtMs && (nowMs - usage.lastAtMs) < 60000) {
+    return {
+      status: 'COOLDOWN',
+      hasKey: true,
+      usedToday: usage.count,
+      dailyCap: dailyCap,
+      message: 'Cooldown active (60s) to protect free tier.',
+    };
+  }
+
+  // Record attempt before calling API so retries cannot bypass the 3/day free-tier guard
+  usage.count += 1;
+  usage.lastAtMs = nowMs;
+  props.setProperty('GEMINI_FALLBACK_USAGE', JSON.stringify(usage));
+
+  const prompt = [
+    'Generate StudyHub material for lesson ' + code + ' ("' + (lesson.title || code) + '") in arc "' + (snap.activeArc || 'Study') + '".',
+    'Follow these rules: ' + JSON.stringify(STUDYHUB_CONTRACT.rules),
+    'Return ONLY valid JSON: {"study_material":"<1200-1800w Markdown with 2-3 small mermaid diagrams>","quiz_questions":[{"id":"q1","type":"single_select","topic":"...","prompt":"...","options":[{"id":"a","text":"..."},{"id":"b","text":"..."},{"id":"c","text":"..."},{"id":"d","text":"..."}],"correct_ids":["a"],"explanation":"..."}]} (5 scenario questions).',
+  ].join('\n');
+
+  try {
+    const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(apiKey);
+    const resp = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'application/json',
+      muteHttpExceptions: true,
+      payload: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.4 },
+      }),
+    });
+    const codeHttp = resp.getResponseCode();
+    if (codeHttp === 429) {
+      return {
+        status: 'RATE_LIMITED',
+        hasKey: true,
+        usedToday: usage.count,
+        dailyCap: dailyCap,
+        message: 'Gemini free tier rate-limited (429) — using manual fallback.',
+      };
+    }
+    if (codeHttp < 200 || codeHttp >= 300) {
+      return {
+        status: 'ERROR',
+        hasKey: true,
+        usedToday: usage.count,
+        dailyCap: dailyCap,
+        message: 'Gemini API error (HTTP ' + codeHttp + ') — using manual fallback.',
+      };
+    }
+    const body = JSON.parse(resp.getContentText() || '{}');
+    const txt = body && body.candidates && body.candidates[0] && body.candidates[0].content && body.candidates[0].content.parts && body.candidates[0].content.parts[0]
+      ? String(body.candidates[0].content.parts[0].text || '')
+      : '';
+    const parsed = JSON.parse(txt);
+    const sheet = getAllowedSheet_(ss, ALLOWED_TABS.SPRINT_LESSONS_LOG);
+    if (sheet && lesson.rowIndex >= 2) {
+      const headers = sheet.getDataRange().getValues()[0];
+      const colMat = findCol_(headers, ['study_material', 'material', 'theory']);
+      const colQuiz = findCol_(headers, ['quiz_questions', 'quiz', 'questions']);
+      if (!hasTheory && colMat >= 0 && parsed.study_material) {
+        sheet.getRange(lesson.rowIndex, colMat + 1).setValue(String(parsed.study_material));
+      }
+      if (!hasQuiz && colQuiz >= 0 && Array.isArray(parsed.quiz_questions) && parsed.quiz_questions.length > 0) {
+        sheet.getRange(lesson.rowIndex, colQuiz + 1).setValue(JSON.stringify(parsed.quiz_questions));
+      }
+    }
+    return {
+      status: 'GENERATED',
+      hasKey: true,
+      usedToday: usage.count,
+      dailyCap: dailyCap,
+      message: 'Auto-filled missing lesson via Gemini Flash free tier (' + usage.count + '/' + dailyCap + ' today).',
+    };
+  } catch (err) {
+    return {
+      status: 'ERROR',
+      hasKey: true,
+      usedToday: usage.count,
+      dailyCap: dailyCap,
+      message: 'Gemini fallback failed (' + (err && err.message ? err.message : String(err)) + ') — using manual fallback.',
+    };
+  }
+}
 
 function syncWeakSpotsDoc_(markdown) {
   if (typeof DocumentApp === 'undefined') return '';

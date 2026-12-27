@@ -549,9 +549,9 @@
       font-weight: 600;
     }
     .workout-stat-group.reps {
-      border-color: rgba(34, 197, 94, 0.42);
-      background: rgba(34, 197, 94, 0.1);
-      color: #86efac;
+      border-color: rgba(192, 132, 252, 0.48);
+      background: rgba(192, 132, 252, 0.12);
+      color: #d8b4fe;
     }
     .workout-stat-group.weight {
       border-color: rgba(56, 189, 248, 0.42);
@@ -569,9 +569,9 @@
       text-align: center;
       font-variant-numeric: tabular-nums;
     }
-    .workout-stat-group.reps .workout-stat-input { color: #4ade80; }
+    .workout-stat-group.reps .workout-stat-input { color: #c084fc; }
     .workout-stat-group.weight .workout-stat-input { color: #38bdf8; width: 60px; }
-    .rep-num { color: #4ade80; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .rep-num { color: #c084fc; font-weight: 700; font-variant-numeric: tabular-nums; }
     .kg-num { color: #38bdf8; font-weight: 700; font-variant-numeric: tabular-nums; }
     .warmup-btn {
       font-size: 13.5px;
@@ -604,14 +604,58 @@
     .superset-pill {
       font-size: 10.5px;
       font-weight: 700;
-      padding: 2px 7px;
+      padding: 2px 8px;
       border-radius: 999px;
-      letter-spacing: 0.02em;
+      letter-spacing: 0.03em;
       border: 1px solid var(--border);
     }
-    .superset-pill.ss-1 { color: #67e8f9; border-color: rgba(34, 211, 238, 0.4); background: rgba(34, 211, 238, 0.12); }
-    .superset-pill.ss-2 { color: #c4b5fd; border-color: rgba(167, 139, 250, 0.4); background: rgba(167, 139, 250, 0.12); }
-    .superset-pill.ss-3 { color: #fcd34d; border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.12); }
+    .superset-pill.ss-1 { color: #67e8f9; border-color: rgba(34, 211, 238, 0.45); background: rgba(34, 211, 238, 0.12); }
+    .superset-pill.ss-2 { color: #a5b4fc; border-color: rgba(129, 140, 248, 0.45); background: rgba(129, 140, 248, 0.12); }
+    .superset-pill.ss-3 { color: #5eead4; border-color: rgba(45, 212, 191, 0.45); background: rgba(45, 212, 191, 0.12); }
+    .superset-box {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1.5px solid var(--border);
+      border-radius: 18px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .superset-box.ss-1 { border-color: rgba(34, 211, 238, 0.34); }
+    .superset-box.ss-2 { border-color: rgba(129, 140, 248, 0.34); }
+    .superset-box.ss-3 { border-color: rgba(45, 212, 191, 0.34); }
+    .superset-box.done {
+      border-color: rgba(34, 197, 94, 0.42);
+      background: rgba(15, 34, 24, 0.42);
+    }
+    .superset-box-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 4px;
+    }
+    .superset-box-status {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .superset-box.done .superset-box-status { color: #86efac; }
+    .card.workout-card-active {
+      border: 2px solid #facc15 !important;
+      background: linear-gradient(180deg, rgba(250, 204, 21, 0.12), var(--surface));
+      box-shadow: 0 0 18px rgba(250, 204, 21, 0.22);
+    }
+    .active-focus-pill {
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      letter-spacing: 0.04em;
+      color: #fef08a;
+      background: rgba(250, 204, 21, 0.18);
+      border: 1px solid rgba(250, 204, 21, 0.65);
+    }
     .superset-divider {
       font-size: 11px;
       font-weight: 700;
@@ -629,7 +673,8 @@
       height: 1px;
       background: rgba(34, 197, 94, 0.3);
     }
-    #workoutExerciseList[data-zoom="75"] { gap: 7px !important; }
+    #workoutExerciseList[data-zoom="75"] { gap: 8px !important; }
+    #workoutExerciseList[data-zoom="75"] .superset-box { padding: 7px; gap: 6px; border-radius: 14px; }
     #workoutExerciseList[data-zoom="75"] .card { padding: 10px 12px; gap: 7px; border-radius: 12px; }
     #workoutExerciseList[data-zoom="75"] .ex-thumb { width: 30px !important; height: 30px !important; border-radius: 7px !important; }
     #workoutExerciseList[data-zoom="75"] .ex-name { font-size: 14px !important; }
@@ -640,7 +685,8 @@
     #workoutExerciseList[data-zoom="75"] .warmup-btn { font-size: 12px; padding: 4px 8px; }
     #workoutExerciseList[data-zoom="75"] .warmup-btn.done { font-size: 10px; padding: 2px 6px; }
 
-    #workoutExerciseList[data-zoom="85"] { gap: 9px !important; }
+    #workoutExerciseList[data-zoom="85"] { gap: 10px !important; }
+    #workoutExerciseList[data-zoom="85"] .superset-box { padding: 8px; gap: 8px; }
     #workoutExerciseList[data-zoom="85"] .card { padding: 13px 14px; gap: 10px; }
     #workoutExerciseList[data-zoom="85"] .ex-thumb { width: 36px !important; height: 36px !important; }
     #workoutExerciseList[data-zoom="85"] .ex-name { font-size: 15.5px !important; }
@@ -849,9 +895,9 @@
           <span class="metric-label">Missed Bank ↗</span>
           <span class="metric-value" id="metricMissed">0</span>
         </button>
-        <div class="metric">
-          <span class="metric-label">Sticking Pts</span>
-          <span class="metric-value" id="metricSticking">0/3</span>
+        <div class="metric" title="Questions failed after recap — queued for End-of-Arc Exam">
+          <span class="metric-label">Exam Queue</span>
+          <span class="metric-value" id="metricSticking">0</span>
         </div>
         <div class="metric">
           <span class="metric-label">Streak</span>
@@ -898,7 +944,8 @@
         <div class="theory-toc hidden" id="lessonPickerRow"></div>
         <div class="meta-row">
           <span class="pill accent" id="lessonCodePill">[B-Ch.1]</span>
-          <span class="pill" id="dayModePill">Day A · Forward</span>
+          <span class="pill" id="dayModePill">Book Chapter</span>
+          <span class="pill warn hidden" id="recapCountPill">🔄 +1 Recap</span>
           <span class="pill hidden" id="mediaSlotPill"></span>
         </div>
 
@@ -928,6 +975,21 @@
         <button class="btn btn-success hidden" id="completeProjectBtn" type="button">
           ✓ Mark Build Milestone Complete
         </button>
+
+        <div class="banner warn hidden" id="lessonFallbackBox" style="flex-direction:column;align-items:stretch;gap:8px;">
+          <div id="lessonFallbackMsg" style="font-size:13px;"></div>
+          <div class="btn-row">
+            <button class="btn btn-secondary" id="copyLessonPromptBtn" type="button" style="padding:8px 10px;font-size:13px;">
+              📋 Copy Lesson Prompt
+            </button>
+            <a class="btn btn-secondary" id="fallbackYoutubeBtn" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer" style="padding:8px 10px;font-size:13px;">
+              ▶ Search YouTube ↗
+            </a>
+            <button class="btn btn-primary hidden" id="retryFallbackGenBtn" type="button" style="padding:8px 10px;font-size:13px;">
+              ⚡ Auto-Fill
+            </button>
+          </div>
+        </div>
 
         <!-- Weak-Spot Studio & Missed Bank -> NotebookLM Bridge (visible whenever Missed Bank > 0 or on Exam Gate) -->
         <div class="hidden" id="remediationBox" style="border-top:1px solid var(--border);padding-top:14px;display:flex;flex-direction:column;gap:10px;">
@@ -1096,12 +1158,19 @@
       <!-- Session Summary -->
       <section class="card hidden" id="summaryView">
         <div class="meta-row" style="justify-content:center;">
-          <span class="pill accent" id="passBadge">Pass threshold: 80%</span>
+          <span class="pill accent" id="passBadge">Section Complete</span>
         </div>
         <div class="summary-score" id="summaryScore">0%</div>
         <p class="muted-text" id="summaryDetails" style="text-align:center;"></p>
-        <button class="btn btn-success" id="finishSessionBtn" type="button">Finish Session &amp; Sync</button>
-        <button class="btn btn-secondary" id="retakeQuizBtn" type="button">Retake Quiz</button>
+        <label class="checkbox-row hidden" id="summaryAudioRow" for="summaryAudioCheckbox">
+          <input type="checkbox" id="summaryAudioCheckbox" />
+          <span>
+            <span class="checkbox-label" id="summaryAudioLabel">Checked off audio / chapter material</span>
+            <span class="checkbox-sub">Confirm material checkoff before completing this section</span>
+          </span>
+        </label>
+        <button class="btn btn-success" id="finishSessionBtn" type="button">Complete Section &amp; Advance →</button>
+        <button class="btn btn-secondary hidden" id="retakeQuizBtn" type="button">Retake Quiz</button>
       </section>
     </main>
 
@@ -1506,6 +1575,7 @@
         workoutViewWeekKey: '',
         workoutUnlockedKey: '',
         workoutEditingLogRow: null,
+        activeWorkoutExIdx: null,
         workoutExercises: [],
         workoutFormCheck: null,
         data: null,
@@ -1632,6 +1702,7 @@
         primerMediaList: document.getElementById('primerMediaList'),
         lessonCodePill: document.getElementById('lessonCodePill'),
         dayModePill: document.getElementById('dayModePill'),
+        recapCountPill: document.getElementById('recapCountPill'),
         mediaSlotPill: document.getElementById('mediaSlotPill'),
         bookTitle: document.getElementById('bookTitle'),
         chapterHeading: document.getElementById('chapterHeading'),
@@ -1654,6 +1725,11 @@
         newsNotebookLmBtn: document.getElementById('newsNotebookLmBtn'),
         startQuizBtn: document.getElementById('startQuizBtn'),
         completeProjectBtn: document.getElementById('completeProjectBtn'),
+        lessonFallbackBox: document.getElementById('lessonFallbackBox'),
+        lessonFallbackMsg: document.getElementById('lessonFallbackMsg'),
+        copyLessonPromptBtn: document.getElementById('copyLessonPromptBtn'),
+        fallbackYoutubeBtn: document.getElementById('fallbackYoutubeBtn'),
+        retryFallbackGenBtn: document.getElementById('retryFallbackGenBtn'),
         quizView: document.getElementById('quizView'),
         quizCounter: document.getElementById('quizCounter'),
         quizTypeBadge: document.getElementById('quizTypeBadge'),
@@ -1677,6 +1753,9 @@
         passBadge: document.getElementById('passBadge'),
         summaryScore: document.getElementById('summaryScore'),
         summaryDetails: document.getElementById('summaryDetails'),
+        summaryAudioRow: document.getElementById('summaryAudioRow'),
+        summaryAudioCheckbox: document.getElementById('summaryAudioCheckbox'),
+        summaryAudioLabel: document.getElementById('summaryAudioLabel'),
         finishSessionBtn: document.getElementById('finishSessionBtn'),
         retakeQuizBtn: document.getElementById('retakeQuizBtn'),
         settingsModal: document.getElementById('settingsModal'),
@@ -2976,6 +3055,7 @@
             state.workoutSlotIdx = idx;
             state.workoutDay = targetDay;
             state.workoutUnlockedKey = '';
+            state.activeWorkoutExIdx = null;
             state.workoutEditingLogRow = savedSession ? (savedSession.rowIndex || null) : null;
             if (!isDone && isCurrentWeek) {
               localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
@@ -3148,17 +3228,96 @@
         const activePairs = isLocked ? pairs : pairs.filter(function (p) { return !p.pairDone; });
         const donePairs = isLocked ? [] : pairs.filter(function (p) { return p.pairDone; });
 
+        // Resolve currently focused exercise (highlighted yellow so you never lose your place when scrolling)
+        let activeExIdx = null;
+        if (!isLocked) {
+          if (typeof state.activeWorkoutExIdx === 'number' &&
+              state.workoutExercises[state.activeWorkoutExIdx] &&
+              !state.workoutExercises[state.activeWorkoutExIdx].done) {
+            activeExIdx = state.activeWorkoutExIdx;
+          } else {
+            // If previous active just finished, prefer its unfinished superset partner first
+            if (typeof state.activeWorkoutExIdx === 'number') {
+              const partnerIdx = (state.activeWorkoutExIdx % 2 === 0) ? (state.activeWorkoutExIdx + 1) : (state.activeWorkoutExIdx - 1);
+              if (state.workoutExercises[partnerIdx] && !state.workoutExercises[partnerIdx].done) {
+                activeExIdx = partnerIdx;
+              }
+            }
+            if (activeExIdx === null) {
+              const inProgressIdx = state.workoutExercises.findIndex(function (e) {
+                return !e.done && (e.warmupDone || (Array.isArray(e.setChecks) && e.setChecks.some(Boolean)));
+              });
+              if (inProgressIdx !== -1) {
+                activeExIdx = inProgressIdx;
+              } else {
+                const firstOpenIdx = state.workoutExercises.findIndex(function (e) { return !e.done; });
+                activeExIdx = firstOpenIdx !== -1 ? firstOpenIdx : null;
+              }
+            }
+            state.activeWorkoutExIdx = activeExIdx;
+          }
+        }
+
+        const highlightActiveCardInPlace = function (activeCard, idx) {
+          state.activeWorkoutExIdx = idx;
+          el.workoutExerciseList.querySelectorAll('.card.workout-card-active').forEach(function (c) {
+            if (c !== activeCard) {
+              c.classList.remove('workout-card-active');
+              const oldPill = c.querySelector('.active-focus-pill');
+              if (oldPill) oldPill.remove();
+            }
+          });
+          if (activeCard && !activeCard.classList.contains('workout-card-active')) {
+            activeCard.classList.add('workout-card-active');
+            const nameEl = activeCard.querySelector('.ex-name');
+            if (nameEl && !activeCard.querySelector('.active-focus-pill')) {
+              const actPill = document.createElement('span');
+              actPill.className = 'active-focus-pill';
+              actPill.textContent = '▶ ACTIVE';
+              nameEl.insertAdjacentElement('afterend', actPill);
+            }
+          }
+        };
+
         const renderPair = function (pair) {
+          const ssColorIdx = ((pair.pairNum - 1) % 3) + 1;
+          const pairBox = document.createElement('div');
+          pairBox.className = 'superset-box ss-' + ssColorIdx + (pair.pairDone ? ' done' : '');
+
+          const pairHeader = document.createElement('div');
+          pairHeader.className = 'superset-box-header';
+          const ssPill = document.createElement('span');
+          ssPill.className = 'superset-pill ss-' + ssColorIdx;
+          ssPill.textContent = '⚡ SUPERSET ' + pair.pairNum;
+          const doneInPair = pair.items.filter(function (it) { return Boolean(it.ex.done); }).length;
+          const ssStatus = document.createElement('span');
+          ssStatus.className = 'superset-box-status';
+          ssStatus.textContent = pair.pairDone
+            ? ('✓ Pair Done (' + doneInPair + '/' + pair.items.length + ')')
+            : (doneInPair + '/' + pair.items.length + ' done · alternate sets');
+          pairHeader.appendChild(ssPill);
+          pairHeader.appendChild(ssStatus);
+          pairBox.appendChild(pairHeader);
+
           pair.items.forEach(function (entry) {
           const ex = entry.ex;
           const idx = entry.origIdx;
+          const isActiveEx = !isLocked && !ex.done && idx === activeExIdx;
           const card = document.createElement('div');
-          card.className = 'card' + (isLocked ? ' workout-card-locked' : '');
+          card.className = 'card' + (isLocked ? ' workout-card-locked' : '') + (isActiveEx ? ' workout-card-active' : '');
           if (ex.done) {
             card.style.borderColor = 'var(--success)';
             card.style.opacity = isLocked ? '0.84' : '0.72';
           } else if (isLocked) {
             card.style.opacity = '0.72';
+          }
+          if (!isLocked) {
+            card.addEventListener('click', function (ev) {
+              if (ev.target && ev.target.closest('button, input, label')) return;
+              if (!ex.done && state.activeWorkoutExIdx !== idx) {
+                highlightActiveCardInPlace(card, idx);
+              }
+            });
           }
 
           const top = document.createElement('div');
@@ -3194,10 +3353,6 @@
           name.className = 'ex-name';
           name.style.fontSize = '17px';
           name.textContent = ex.exercise;
-          const ssPill = document.createElement('span');
-          const ssColorIdx = ((pair.pairNum - 1) % 3) + 1;
-          ssPill.className = 'superset-pill ss-' + ssColorIdx;
-          ssPill.textContent = '⚡ Superset ' + pair.pairNum;
           const rangeMatch = String(ex.notes || '').match(/(\d+)\s*[-–]\s*(\d+)/);
           const minRep = rangeMatch ? Number(rangeMatch[1]) : (idx < 4 ? 8 : 12);
           const maxRep = rangeMatch ? Number(rangeMatch[2]) : (idx < 4 ? 16 : 20);
@@ -3211,7 +3366,12 @@
           }
           rangePill.textContent = '🎯 ' + minRep + '–' + maxRep;
           titleWrap.appendChild(name);
-          titleWrap.appendChild(ssPill);
+          if (isActiveEx) {
+            const actPill = document.createElement('span');
+            actPill.className = 'active-focus-pill';
+            actPill.textContent = '▶ ACTIVE';
+            titleWrap.appendChild(actPill);
+          }
           titleWrap.appendChild(rangePill);
           if (state.workoutFormCheck && state.workoutFormCheck.exercise === ex.exercise) {
             const fcPill = document.createElement('span');
@@ -3227,8 +3387,10 @@
           doneBtn.disabled = isLocked;
           doneBtn.textContent = ex.done ? (isLocked ? '🔒 ✓ Done' : '✓ Done') : (isLocked ? '🔒 Locked' : 'Mark Done');
           if (ex.done) doneBtn.style.borderColor = 'var(--success)';
-          doneBtn.addEventListener('click', function () {
+          doneBtn.addEventListener('click', function (ev) {
+            ev.stopPropagation();
             if (isLocked) return;
+            state.activeWorkoutExIdx = idx;
             ex.done = !ex.done;
             if (ex.done) {
               ex.warmupDone = true;
@@ -3271,6 +3433,11 @@
           repsInput.disabled = isLocked;
           repsInput.className = 'workout-stat-input';
           repsInput.setAttribute('aria-label', ex.exercise + ' reps');
+          repsInput.addEventListener('focus', function () {
+            if (!isLocked && !ex.done && state.activeWorkoutExIdx !== idx) {
+              highlightActiveCardInPlace(card, idx);
+            }
+          });
           repsInput.addEventListener('input', function () {
             if (isLocked) return;
             const v = Math.floor(Number(repsInput.value));
@@ -3309,6 +3476,11 @@
           weightInput.disabled = isLocked;
           weightInput.className = 'workout-stat-input';
           weightInput.setAttribute('aria-label', ex.exercise + ' weight kg');
+          weightInput.addEventListener('focus', function () {
+            if (!isLocked && !ex.done && state.activeWorkoutExIdx !== idx) {
+              highlightActiveCardInPlace(card, idx);
+            }
+          });
           weightInput.addEventListener('input', function () {
             if (isLocked) return;
             const v = Number(weightInput.value);
@@ -3383,8 +3555,10 @@
                 warmupBtn.appendChild(mkSpan('', 'slow BW groove'));
               }
             }
-            warmupBtn.addEventListener('click', function () {
+            warmupBtn.addEventListener('click', function (ev) {
+              ev.stopPropagation();
               if (isLocked) return;
+              state.activeWorkoutExIdx = idx;
               ex.warmupDone = !Boolean(ex.warmupDone);
               saveWorkoutDraft();
               renderWorkoutView();
@@ -3440,8 +3614,10 @@
             sb.disabled = isLocked;
             sb.className = 'set-pill' + (ex.setChecks[s] ? ' done' : '');
             sb.textContent = (ex.setChecks[s] ? '✓ ' : '') + 'Set ' + (s + 1) + ' (' + ex.reps + ')';
-            sb.addEventListener('click', function () {
+            sb.addEventListener('click', function (ev) {
+              ev.stopPropagation();
               if (isLocked) return;
+              state.activeWorkoutExIdx = idx;
               ex.setChecks[s] = !ex.setChecks[s];
               if (ex.setChecks[s]) ex.warmupDone = true;
               ex.done = ex.setChecks.every(Boolean);
@@ -3451,8 +3627,9 @@
             setsRow.appendChild(sb);
           }
           card.appendChild(setsRow);
-          el.workoutExerciseList.appendChild(card);
+          pairBox.appendChild(card);
           });
+          el.workoutExerciseList.appendChild(pairBox);
         };
 
         activePairs.forEach(renderPair);
@@ -3469,7 +3646,7 @@
         const d = state.data;
         const pct = Math.max(0, Math.min(100, Number(d.progressPct) || 0));
         const missed = (d.missedBank && d.missedBank.count) || 0;
-        const sticking = (d.stickingPoints && d.stickingPoints.count) || 0;
+        const examQ = (d.missedBank && d.missedBank.examQueueCount) || 0;
         const rawStreak = Number(d.habits && d.habits.studyStreak) || 0;
         const streak = (rawStreak >= 0 && rawStreak < 10000) ? rawStreak : 0;
 
@@ -3479,7 +3656,7 @@
         const hasDrill = Boolean(d.missedBank && Array.isArray(d.missedBank.questions) && d.missedBank.questions.length > 0);
         el.missedBankDrillBtn.classList.toggle('drill-ready', hasDrill);
         el.missedBankDrillBtn.disabled = !hasDrill;
-        el.metricSticking.textContent = sticking + '/3';
+        el.metricSticking.textContent = String(examQ);
         el.metricStreak.textContent = streak + 'd';
         el.arcProgressBar.style.width = pct + '%';
 
@@ -3566,14 +3743,24 @@
           const codeText = String(lesson.code || '').trim();
           el.lessonCodePill.textContent = codeText.length > 28 ? (codeText.slice(0, 26) + '…') : codeText;
           if (lesson.isExamGate) {
-            el.dayModePill.textContent = 'Exam Gate · All Historical Misses';
+            el.dayModePill.textContent = 'Exam Gate · Final Weak-Spots';
             el.dayModePill.className = 'pill warn';
           } else if (isProject) {
             el.dayModePill.textContent = 'Project Sprint · Build & Verify';
             el.dayModePill.className = 'pill accent';
           } else {
-            el.dayModePill.textContent = lesson.isDayB ? 'Day B · Failed-Only Recap' : 'Day A · Forward Lesson';
-            el.dayModePill.className = 'pill ' + (lesson.isDayB ? 'warn' : '');
+            const isBook = /^\[B[-_]/i.test(codeText);
+            el.dayModePill.textContent = isBook ? 'Book Chapter · 1-Pass' : 'Study Session · 1-Pass';
+            el.dayModePill.className = 'pill';
+          }
+          const recaps = Number(lesson.recapCount) || 0;
+          if (el.recapCountPill) {
+            if (recaps > 0 && !lesson.isExamGate) {
+              el.recapCountPill.textContent = '🔄 +' + recaps + ' Recap' + (recaps > 1 ? 's' : '');
+              el.recapCountPill.classList.remove('hidden');
+            } else {
+              el.recapCountPill.classList.add('hidden');
+            }
           }
           el.chapterHeading.textContent = lesson.title || lesson.code;
           el.audioDoneLabel.textContent = codeText.length > 28
@@ -3582,6 +3769,7 @@
         } else {
           el.lessonCodePill.textContent = 'All Caught Up';
           el.dayModePill.textContent = 'Complete';
+          if (el.recapCountPill) el.recapCountPill.classList.add('hidden');
           el.chapterHeading.textContent = 'No pending lessons in Sprint_Lessons_Log';
         }
 
@@ -3597,12 +3785,27 @@
 
         const qList = activeQuestions();
         const qCount = Array.isArray(qList) ? qList.length : 0;
+        const hasLesson = Boolean(lesson);
         el.startQuizBtn.disabled = qCount === 0;
         el.startQuizBtn.textContent = qCount > 0 ? ('Start Lesson Quiz (' + qCount + ')') : 'No Questions Loaded';
-        el.startQuizBtn.classList.toggle('hidden', isProject && qCount === 0);
-        el.completeProjectBtn.classList.toggle('hidden', !(isProject && qCount === 0));
+        el.startQuizBtn.classList.toggle('hidden', hasLesson && qCount === 0);
+        el.completeProjectBtn.classList.toggle('hidden', !(hasLesson && qCount === 0));
 
-        updateTheoryButton(el.openCoreTheoryBtn, lesson && lesson.studyMaterial, 'Read Deep-Dive Theory');
+        const theoryReadMap = (d.studyFlags && d.studyFlags.theoryRead) || {};
+        const isTheoryRead = Boolean(lesson && lesson.code && theoryReadMap[lesson.code]);
+        updateTheoryButton(el.openCoreTheoryBtn, lesson && lesson.studyMaterial, isTheoryRead ? '✓ Theory Read (Re-open)' : 'Read Deep-Dive Theory');
+
+        const missingMaterial = Boolean(lesson && !isProject && (!String(lesson.studyMaterial || '').trim() || qCount === 0));
+        if (el.lessonFallbackBox) {
+          el.lessonFallbackBox.classList.toggle('hidden', !missingMaterial);
+          if (missingMaterial) {
+            const fb = d.fallbackInfo || {};
+            const topic = String(lesson.title || lesson.code || 'system design').trim();
+            el.lessonFallbackMsg.textContent = fb.message || 'Missing theory/quiz for this lesson — use manual fallback below or set GEMINI_API_KEY in Apps Script.';
+            el.fallbackYoutubeBtn.href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent('Zachary Huang OR ByteByteGo ' + topic);
+            el.retryFallbackGenBtn.classList.toggle('hidden', !fb.hasKey || fb.status === 'DAILY_CAP');
+          }
+        }
         renderRemediation(lesson);
         renderMediaList(el.coreMediaList, el.coreMediaSection, d.mediaRecommendations, updateCoreMediaGate);
         updateCoreMediaGate();
@@ -3638,15 +3841,22 @@
         const d = state.data || {};
         const mb = d.missedBank || {};
         const missedCount = Number(mb.count) || 0;
+        const examCount = Number(mb.examQueueCount) || 0;
+        const totalWeak = Number(mb.totalWeakCount !== undefined ? mb.totalWeakCount : (missedCount + examCount)) || 0;
         const isGate = Boolean(lesson && lesson.isExamGate);
-        const show = missedCount > 0 || isGate;
+        const show = totalWeak > 0 || isGate;
         el.remediationBox.classList.toggle('hidden', !show);
         if (!show) return;
 
         if (el.remediationHeading) {
-          el.remediationHeading.textContent = isGate
-            ? '🏁 End-of-Arc Studio Cap-Off'
-            : ('🧠 Weak-Spot Studio · Missed Bank (' + missedCount + ')');
+          if (isGate) {
+            el.remediationHeading.textContent = '🏁 End-of-Arc Studio Cap-Off';
+          } else {
+            const parts = [];
+            if (missedCount > 0) parts.push(missedCount + ' Recap');
+            if (examCount > 0) parts.push(examCount + ' Exam');
+            el.remediationHeading.textContent = '🧠 Weak-Spot Studio · ' + (parts.join(' · ') || 'Missed Bank');
+          }
         }
         const nbUrl = mb.notebookUrl || (lesson && lesson.notebookUrl) || d.notebookUrl || 'https://notebooklm.google.com/';
         if (el.missedNotebookLmBtn) el.missedNotebookLmBtn.href = nbUrl;
@@ -3946,6 +4156,9 @@
 
         showView('reader');
         window.scrollTo(0, 0);
+        if (lesson && lesson.code) {
+          syncStudyFlag('theoryRead', lesson.code, true);
+        }
       }
 
       let mmdZoom = 1.5;
@@ -4073,22 +4286,29 @@
         const stats = getMediaWatchStats(d.mediaRecommendations);
         const blocked = stats.remaining > 0;
 
+        const hasLesson = Boolean(lesson);
+        const recaps = (lesson && Number(lesson.recapCount)) || 0;
+        const baseCount = Math.max(0, qCount - recaps);
         el.startQuizBtn.disabled = blocked || qCount === 0;
         const coreResume = state.activeMode === 'core' && state.answers.length > 0 && state.answers.length < qCount;
         if (blocked && qCount > 0) {
           el.startQuizBtn.textContent = 'Watch Media Picks First (' + stats.watched + '/' + stats.total + ')';
         } else if (coreResume) {
           el.startQuizBtn.textContent = 'Resume Lesson Quiz (' + state.answers.length + '/' + qCount + ')';
+        } else if (qCount > 0) {
+          el.startQuizBtn.textContent = recaps > 0
+            ? ('Start Lesson Quiz (' + baseCount + ' + ' + recaps + ' Recap)')
+            : ('Start Lesson Quiz (' + qCount + ')');
         } else {
-          el.startQuizBtn.textContent = qCount > 0 ? ('Start Lesson Quiz (' + qCount + ')') : 'No Questions Loaded';
+          el.startQuizBtn.textContent = 'No Questions Loaded';
         }
-        el.startQuizBtn.classList.toggle('hidden', isProject && qCount === 0);
+        el.startQuizBtn.classList.toggle('hidden', hasLesson && qCount === 0);
 
         el.completeProjectBtn.disabled = blocked;
         el.completeProjectBtn.textContent = blocked
           ? ('Watch Media Picks First (' + stats.watched + '/' + stats.total + ')')
-          : '✓ Mark Build Milestone Complete';
-        el.completeProjectBtn.classList.toggle('hidden', !(isProject && qCount === 0));
+          : (isProject ? '✓ Mark Build Milestone Complete' : '✓ Mark Section Done');
+        el.completeProjectBtn.classList.toggle('hidden', !(hasLesson && qCount === 0));
 
         if (state.activeMode !== 'primer') {
           el.readerStartQuizBtn.disabled = blocked || qCount === 0;
@@ -4381,7 +4601,16 @@
           : (q.type === 'open_ended' ? 'Cold Recall' : 'Single Select');
         el.quizTypeBadge.textContent = typeLabel;
 
-        if (q.topic && q.topic.toLowerCase() !== typeLabel.toLowerCase()) {
+        if (q._isInterleavedRecap) {
+          el.quizTopicBadge.className = 'pill warn';
+          el.quizTopicBadge.textContent = '🔄 Recap · ' + (q._recapSourceCode || 'Earlier');
+          el.quizTopicBadge.classList.remove('hidden');
+        } else if (q._fromExamQueue) {
+          el.quizTopicBadge.className = 'pill warn';
+          el.quizTopicBadge.textContent = '📋 Exam Weak-Spot' + (q._recapSourceCode ? (' · ' + q._recapSourceCode) : '');
+          el.quizTopicBadge.classList.remove('hidden');
+        } else if (q.topic && q.topic.toLowerCase() !== typeLabel.toLowerCase()) {
+          el.quizTopicBadge.className = 'pill';
           el.quizTopicBadge.textContent = q.topic;
           el.quizTopicBadge.classList.remove('hidden');
         } else {
@@ -4471,6 +4700,7 @@
         state.answers.push({
           question_id: q.id,
           missedRowIndex: q._missedRowIndex || 0,
+          isRecap: Boolean(q._isInterleavedRecap || state.activeMode === 'missed_drill'),
           prompt: q.prompt,
           selected_ids: Array.from(state.selectedIds),
           correct_ids: q.correct_ids || [],
@@ -4490,6 +4720,7 @@
         state.answers.push({
           question_id: q.id,
           missedRowIndex: q._missedRowIndex || 0,
+          isRecap: Boolean(q._isInterleavedRecap || state.activeMode === 'missed_drill'),
           prompt: q.prompt,
           selected_ids: [score === 1 ? 'self_pass' : 'self_miss'],
           correct_ids: ['self_pass'],
@@ -4504,8 +4735,17 @@
 
       function showFeedback(isCorrect, explanation) {
         const q = activeQuestions()[state.quizIndex] || {};
+        const isRecap = Boolean(q._isInterleavedRecap || state.activeMode === 'missed_drill');
         el.feedbackBox.className = 'feedback-box ' + (isCorrect ? 'correct' : 'wrong');
-        el.feedbackTitle.textContent = isCorrect ? 'Correct! (1.0)' : 'Missed — logged to MISSED_BANK: (0.0)';
+        if (isRecap) {
+          el.feedbackTitle.textContent = isCorrect
+            ? 'Recap Cleared! Removed from Missed Bank ✓'
+            : 'Missed Recap — moved to End-of-Arc Exam 📋';
+        } else {
+          el.feedbackTitle.textContent = isCorrect
+            ? 'Correct! (1.0)'
+            : 'Missed — queued for intermittent recap (0.0)';
+        }
         el.feedbackExplanation.textContent = explanation;
         if (!isCorrect) {
           if (q.resource_url) {
@@ -4534,20 +4774,63 @@
         const earned = state.answers.reduce(function (sum, a) { return sum + (Number(a.score) || 0); }, 0);
         const pct = Math.round((earned / total) * 100);
         const passed = pct >= 80;
+        const lesson = activeLessonMeta();
+        const isExamGate = Boolean(lesson && lesson.isExamGate);
+        const isDrill = state.activeMode === 'missed_drill';
 
-        el.passBadge.textContent = passed ? 'Passed (>= 80%)' : 'Needs Recap (< 80% · STICKING_POINT)';
-        el.passBadge.className = 'pill ' + (passed ? 'success' : 'warn');
+        const newMisses = state.answers.filter(function (a) { return !a.isRecap && Number(a.score) < 1; }).length;
+        const recapCleared = state.answers.filter(function (a) { return a.isRecap && Number(a.score) >= 1; }).length;
+        const recapToExam = state.answers.filter(function (a) { return a.isRecap && Number(a.score) < 1; }).length;
+
+        if (isDrill) {
+          el.passBadge.textContent = 'Recap Drill Complete';
+          el.passBadge.className = 'pill ' + (recapToExam === 0 ? 'success' : 'accent');
+        } else if (isExamGate) {
+          el.passBadge.textContent = passed ? 'Exam Passed (>= 80%)' : 'Exam Needs >= 80%';
+          el.passBadge.className = 'pill ' + (passed ? 'success' : 'warn');
+        } else {
+          el.passBadge.textContent = passed ? 'Section Complete · Passed ✓' : 'Section Complete · Misses Queued';
+          el.passBadge.className = 'pill ' + (passed ? 'success' : 'accent');
+        }
+
         el.summaryScore.textContent = pct + '%';
-        el.summaryDetails.textContent =
-          earned + ' / ' + total + ' correct · Audio: ' + (state.audioDone ? 'Done' : 'Not yet');
+        const parts = [earned + ' / ' + total + ' correct'];
+        if (newMisses > 0) parts.push(newMisses + ' queued for intermittent recap');
+        if (recapCleared > 0) parts.push(recapCleared + ' recap cleared');
+        if (recapToExam > 0) parts.push(recapToExam + ' moved to Final Exam');
+        el.summaryDetails.textContent = parts.join(' · ');
+
+        if (el.summaryAudioRow && el.summaryAudioCheckbox) {
+          const showMatCheck = !isDrill && Boolean(lesson && lesson.code);
+          el.summaryAudioRow.classList.toggle('hidden', !showMatCheck);
+          el.summaryAudioCheckbox.checked = Boolean(state.audioDone);
+          if (el.summaryAudioLabel && lesson && lesson.code) {
+            el.summaryAudioLabel.textContent = 'Checked off material / audio for ' + lesson.code;
+          }
+        }
+
         el.finishSessionBtn.disabled = false;
-        el.finishSessionBtn.textContent = state.apiUrl ? 'Finish Session & Sync' : 'Finish Demo Session';
+        if (!state.apiUrl) {
+          el.finishSessionBtn.textContent = 'Finish Demo Session';
+        } else if (isDrill) {
+          el.finishSessionBtn.textContent = 'Save Recap Results & Sync';
+        } else if (isExamGate) {
+          el.finishSessionBtn.textContent = passed ? 'Pass Exam & Sync' : 'Log Exam Attempt & Sync';
+        } else {
+          el.finishSessionBtn.textContent = 'Complete Section & Advance →';
+        }
+        if (el.retakeQuizBtn) {
+          el.retakeQuizBtn.classList.toggle('hidden', !(isExamGate || isDrill));
+        }
         showView('summary');
       }
 
       async function finishSession() {
-        const total = state.answers.length || 1;
-        const earned = state.answers.reduce(function (sum, a) { return sum + (Number(a.score) || 0); }, 0);
+        const hasAnswers = state.answers.length > 0;
+        const total = hasAnswers ? state.answers.length : 1;
+        const earned = hasAnswers
+          ? state.answers.reduce(function (sum, a) { return sum + (Number(a.score) || 0); }, 0)
+          : 1;
         const scorePct = Math.round((earned / total) * 100);
         const lesson = activeLessonMeta();
 
@@ -4555,7 +4838,8 @@
           mode: state.activeMode,
           lessonCode: lesson.code || '',
           rowIndex: lesson.rowIndex || 0,
-          isDayB: Boolean(lesson.isDayB),
+          isExamGate: Boolean(lesson.isExamGate),
+          isDayB: false,
           audio_done: state.audioDone,
           scorePct: scorePct,
           answers: state.answers,
@@ -4566,6 +4850,7 @@
           localStorage.removeItem(STORAGE_KEYS.DRAFT_STATE);
           state.answers = [];
           state.quizIndex = 0;
+          if (state.activeMode === 'missed_drill') state.activeMode = 'core';
           showBanner('Demo session complete! Connect Apps Script in Settings to sync to Daily Routines Streaks.', 'success');
           showView('chapter');
           return;
@@ -4577,7 +4862,8 @@
         if (!navigator.onLine) {
           queuePayload(payload);
           el.finishSessionBtn.disabled = false;
-          el.finishSessionBtn.textContent = 'Finish Session & Sync';
+          el.finishSessionBtn.textContent = 'Complete Section & Advance →';
+          if (state.activeMode === 'missed_drill') state.activeMode = 'core';
           showBanner('Offline: session queued locally and will sync when online.', 'warn');
           showView('chapter');
           return;
@@ -4589,24 +4875,29 @@
           localStorage.removeItem(STORAGE_KEYS.DRAFT_STATE);
           state.answers = [];
           state.quizIndex = 0;
+          if (state.activeMode === 'missed_drill') state.activeMode = 'core';
           if (res.studySnapshot) {
             applyStudySnapshot(res.studySnapshot);
           } else {
             if (res.missedBankCount !== undefined) state.data.missedBank.count = res.missedBankCount;
-            if (res.stickingPointCount !== undefined) state.data.stickingPoints.count = res.stickingPointCount;
+            if (res.examQueueCount !== undefined && state.data.missedBank) state.data.missedBank.examQueueCount = res.examQueueCount;
             if (res.habits) state.data.habits = res.habits;
           }
           writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
           renderAll();
-          showBanner('Synced to Daily Routines Streaks!', 'success');
+          const msgParts = ['Section saved!'];
+          if (res.missedAdded > 0) msgParts.push(res.missedAdded + ' queued for intermittent recap.');
+          if (res.examQueued > 0) msgParts.push(res.examQueued + ' moved to Final Exam.');
+          showBanner(msgParts.join(' '), 'success');
           showView('chapter');
         } catch (err) {
           queuePayload(payload);
+          if (state.activeMode === 'missed_drill') state.activeMode = 'core';
           showBanner('Sync failed (' + err.message + '). Queued locally to retry.', 'warn');
           showView('chapter');
         } finally {
           el.finishSessionBtn.disabled = false;
-          el.finishSessionBtn.textContent = state.apiUrl ? 'Finish Session & Sync' : 'Finish Demo Session';
+          el.finishSessionBtn.textContent = state.apiUrl ? 'Complete Section & Advance →' : 'Finish Demo Session';
         }
       }
 
@@ -4654,6 +4945,7 @@
 
       el.audioDoneCheckbox.addEventListener('change', function () {
         state.audioDone = el.audioDoneCheckbox.checked;
+        if (el.summaryAudioCheckbox) el.summaryAudioCheckbox.checked = state.audioDone;
         saveDraft();
         const lesson = selectedCoreLesson();
         if (lesson && lesson.code) {
@@ -4661,6 +4953,18 @@
           syncStudyFlag('audioDone', lesson.code, state.audioDone, lesson.rowIndex || 0);
         }
       });
+      if (el.summaryAudioCheckbox) {
+        el.summaryAudioCheckbox.addEventListener('change', function () {
+          state.audioDone = el.summaryAudioCheckbox.checked;
+          el.audioDoneCheckbox.checked = state.audioDone;
+          saveDraft();
+          const lesson = activeLessonMeta();
+          if (lesson && lesson.code) {
+            lesson.audio_done = state.audioDone;
+            syncStudyFlag('audioDone', lesson.code, state.audioDone, lesson.rowIndex || 0);
+          }
+        });
+      }
 
       el.missedBankDrillBtn.addEventListener('click', function () {
         const qs = (state.data && state.data.missedBank && state.data.missedBank.questions) || [];
@@ -5221,9 +5525,48 @@
         el.mermaidModal.classList.add('hidden');
       });
       el.startQuizBtn.addEventListener('click', function () { startQuiz(false); });
+      if (el.copyLessonPromptBtn) {
+        el.copyLessonPromptBtn.addEventListener('click', async function () {
+          const lesson = selectedCoreLesson();
+          if (!lesson) return;
+          const prompt = [
+            'Generate StudyHub material for ' + (lesson.code || '') + ' ("' + (lesson.title || '') + '") in my Daily Routines Streaks sheet (1KOtPNCQAmtpYAW8hcO5y6hIcHLiCetxyuMlPi2AZXjA).',
+            'Follow StudyHub_Contract in Gemini_Updated_Data: 1500-2500w Markdown Study_Material with 2-3 small mermaid diagrams + 5-10 scenario Quiz_Questions JSON, and Zachary Huang / ByteByteGo style video picks.',
+          ].join('\n');
+          try {
+            await navigator.clipboard.writeText(prompt);
+            el.copyLessonPromptBtn.textContent = '✓ Copied!';
+            setTimeout(function () { el.copyLessonPromptBtn.textContent = '📋 Copy Lesson Prompt'; }, 1600);
+          } catch (_) {
+            showBanner('Copy failed — copy lesson title manually.', 'warn');
+          }
+        });
+      }
+      if (el.retryFallbackGenBtn) {
+        el.retryFallbackGenBtn.addEventListener('click', async function () {
+          if (!state.apiUrl) return;
+          el.retryFallbackGenBtn.disabled = true;
+          el.retryFallbackGenBtn.textContent = 'Filling...';
+          try {
+            const res = await postToAppsScript({ action: 'generate_fallback_lesson' });
+            if (res && res.studySnapshot) {
+              Object.assign(state.data, res.studySnapshot);
+              if (res.fallbackInfo) state.data.fallbackInfo = res.fallbackInfo;
+              writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
+              renderAll();
+              showBanner((res.fallbackInfo && res.fallbackInfo.message) || 'Updated!', res.fallbackInfo && res.fallbackInfo.status === 'GENERATED' ? 'success' : 'warn');
+            }
+          } catch (err) {
+            showBanner('Auto-fill failed: ' + err.message, 'warn');
+          } finally {
+            el.retryFallbackGenBtn.disabled = false;
+            el.retryFallbackGenBtn.textContent = '⚡ Auto-Fill';
+          }
+        });
+      }
       el.completeProjectBtn.addEventListener('click', function () {
         state.activeMode = 'core';
-        state.answers = [{ question_id: currentLessonCode() || 'project', score: 1 }];
+        state.answers = [];
         finishSession();
       });
       el.startPrimerQuizBtn.addEventListener('click', function () { startQuiz(false); });
