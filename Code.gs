@@ -179,6 +179,16 @@ function dispatchPost_(ss, payload, now, todayIso) {
     return { ok: true, habits: habits, savedAt: now.toISOString() };
   }
 
+  if (payload.action === 'toggle_cert') {
+    const weekKey = currentWeekKey_(now);
+    const done = Boolean(payload.certDone);
+    PropertiesService.getScriptProperties().setProperty('CERT_WEEK_DONE', done ? weekKey : '');
+    const habits = (done && payload.countAsStudy !== false)
+      ? updateStreakGoals_(ss, { studyPassed: true, todayIso: todayIso })
+      : readStreakGoals_(ss);
+    return { ok: true, habits: habits, savedAt: now.toISOString() };
+  }
+
   if (payload.action === 'finish_workout') {
     const workout = logWorkoutSession_(ss, payload, now, todayIso);
     return { ok: true, workout: workout, savedAt: now.toISOString() };
@@ -1102,6 +1112,7 @@ function readStreakGoals_(ss) {
   const weekKey = currentWeekKey_(now);
   const props = PropertiesService.getScriptProperties();
   const khanWeekSaved = props.getProperty('KHAN_WEEK_DONE') || '';
+  const certWeekSaved = props.getProperty('CERT_WEEK_DONE') || '';
   const studyLastProp = props.getProperty('STUDY_LAST_DATE') || '';
   const duoLastProp = props.getProperty('DUOLINGO_LAST_DATE') || '';
   const freezes = getFreezes_();
@@ -1116,6 +1127,7 @@ function readStreakGoals_(ss) {
     duolingoStreak: 0,
     duolingoDoneToday: false,
     khanDoneThisWeek: (khanWeekSaved === weekKey),
+    certDoneThisWeek: (certWeekSaved === weekKey),
   };
   if (!sheet) return out;
 
@@ -1848,7 +1860,7 @@ function isDate_(val) {
  * `Study_Material`), and `Gemini_Updated_Data` keys exist deterministically.
  */
 const STUDYHUB_CONTRACT = {
-  version: '2026-12-28',
+  version: '2026-12-28-b',
   tabs: {
     Sprint_Lessons_Log: 'Lesson_Code ([B-Ch.N], [B-Ext.1], [B-Finisher], [BP-D.N], [P1-D.N], [TP-D.N]), Title, Study_Material (1500-2500w Markdown), Status (Pending|Passed|Done|Open|Exam_Queue|Resolved), Audio_Done, Quiz_Questions (5-10 JSON: single_select, multi_select, open_ended with rubric), Remediation_URL',
     Short_Primers: 'Primer_Code ([Primer-N]), Title, Summary, Study_Material (Markdown+Mermaid, zero internal/work project specifics), Status (Pending|Passed|Done), Quiz_Questions (5-10 JSON)',
@@ -1857,6 +1869,7 @@ const STUDYHUB_CONTRACT = {
   },
   rules: [
     'Scope isolation: Read/write ONLY [Owner: Standard_Study] rows, Sprint_Lessons_Log, Short_Primers, and Tech_Curriculum_Tracker. NEVER touch HSF_MAD_Pulse, HSF_Work_Mastery_And_Goals, or _Human_* tabs.',
+    'Queue-driven sessions (never calendar-skip): Never advance, skip, or mark a Pending lesson Done/Passed because calendar days elapsed. Keep missed days pending in Sprint_Lessons_Log and let Streak_Goals: + Freezes track daily cadence.',
     'Single-pass chapter & session completion: One combined row per chapter/session (do NOT split into separate Read/Audio/Quiz rows). Checking off material + completing the quiz once marks the section Done/Passed and advances immediately — NEVER trap a chapter in STICKING_POINT or create single-question remnant quizzes.',
     'Intermittent repetition -> Final Exam: Missed questions are saved once to MISSED_BANK: (Status=Open) and automatically interleaved (1-2 per quiz) into upcoming chapters/sessions for spaced repetition; passing a recap marks Resolved, while failing a recap moves it to Status=Exam_Queue so it lands in the End-of-Arc Exam ([B-Finisher] / [Px-Block.N]).',
     'Never put paragraphs in Lesson_Code; keep Lesson_Code short.',

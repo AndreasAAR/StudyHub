@@ -256,6 +256,7 @@ test('doGet returns Standard_Study data, full chapter quiz (no 1-question remnan
     duolingoStreak: 12,
     duolingoDoneToday: false,
     khanDoneThisWeek: false,
+    certDoneThisWeek: false,
   });
 });
 
@@ -585,7 +586,7 @@ test('setupStudyHubTabs creates Short_Primers and adds missing columns/keys non-
   const contractRow = sheets.Gemini_Updated_Data._rows.find((r) => r[0] === 'StudyHub_Contract');
   assert.ok(contractRow);
   const contract = JSON.parse(contractRow[1]);
-  assert.equal(contract.version, '2026-12-28');
+  assert.equal(contract.version, '2026-12-28-b');
   assert.ok(contract.tabs.Gemini_Updated_Data.includes('Missed_Bank_NotebookLM_Queue'));
 });
 
@@ -683,6 +684,21 @@ test('streak freeze preserves streak on 1 missed day and toggle_duolingo updates
     }).getContent()
   );
   assert.equal(khanRes.habits.khanDoneThisWeek, true);
+
+  const certRes = JSON.parse(
+    ctx.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          action: 'toggle_cert',
+          certDone: true,
+          countAsStudy: true,
+        }),
+      },
+    }).getContent()
+  );
+  assert.equal(certRes.habits.certDoneThisWeek, true);
+  assert.equal(certRes.habits.studyDoneToday, true);
 });
 
 test('resolveNotebookUrl_ matches pillar prefix in plain-text Pillar_Notebook_URLs', () => {

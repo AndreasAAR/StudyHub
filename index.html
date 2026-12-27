@@ -924,6 +924,14 @@
               ☐ 0/1 wk
             </button>
           </div>
+          <div style="display:inline-flex;gap:3px;align-items:center;">
+            <a class="icon-btn" id="certOpenLink" href="https://cloud.getdbt.com/" target="_blank" rel="noopener noreferrer" style="font-size:12px;padding:4px 8px;text-decoration:none;" title="Open active cert course">
+              🎓 Cert ↗
+            </a>
+            <button class="icon-btn" id="certHabitBtn" type="button" style="font-size:12px;padding:4px 8px;" title="Check off this week's cert module (counts as today's Study)">
+              ☐ 0/1 wk
+            </button>
+          </div>
         </div>
       </div>
     </header>
@@ -946,6 +954,9 @@
     <main class="main-stage">
       <!-- Core Study View -->
       <section class="card" id="chapterView">
+        <div class="banner success hidden" id="studyDoneBanner" style="margin-bottom:10px;">
+          ✅ Today’s Study session is done! Your streak is locked — next session stays queued below.
+        </div>
         <div class="theory-toc hidden" id="lessonPickerRow"></div>
         <div class="meta-row">
           <span class="pill accent" id="lessonCodePill">[B-Ch.1]</span>
@@ -1655,6 +1666,9 @@
         streakFreezesPill: document.getElementById('streakFreezesPill'),
         duolingoHabitBtn: document.getElementById('duolingoHabitBtn'),
         khanHabitBtn: document.getElementById('khanHabitBtn'),
+        certOpenLink: document.getElementById('certOpenLink'),
+        certHabitBtn: document.getElementById('certHabitBtn'),
+        studyDoneBanner: document.getElementById('studyDoneBanner'),
         statusBanner: document.getElementById('statusBanner'),
         statusBannerText: document.getElementById('statusBannerText'),
         bannerActionBtn: document.getElementById('bannerActionBtn'),
@@ -3662,10 +3676,13 @@
         el.missedBankDrillBtn.classList.toggle('drill-ready', hasDrill);
         el.missedBankDrillBtn.disabled = !hasDrill;
         el.metricSticking.textContent = String(examQ);
-        el.metricStreak.textContent = streak + 'd';
-        el.arcProgressBar.style.width = pct + '%';
-
         const h = d.habits || {};
+        el.metricStreak.textContent = streak + 'd' + (h.studyDoneToday ? ' ✓' : '');
+        el.metricStreak.style.color = h.studyDoneToday ? 'var(--success)' : '';
+        el.arcProgressBar.style.width = pct + '%';
+        el.tabCoreBtn.textContent = h.studyDoneToday ? 'Book & Theory ✓' : 'Book & Theory';
+        if (el.studyDoneBanner) el.studyDoneBanner.classList.toggle('hidden', !h.studyDoneToday);
+
         const lvl = h.level || 1;
         const lvlTitle = h.levelTitle || 'Explorer';
         const nextAt = h.nextLevelAt || 7;
@@ -3682,6 +3699,17 @@
         const khanDone = Boolean(h.khanDoneThisWeek);
         el.khanHabitBtn.textContent = khanDone ? '☑ 1/1 wk' : '☐ 0/1 wk';
         el.khanHabitBtn.style.borderColor = khanDone ? 'rgba(34, 197, 94, 0.5)' : '';
+
+        const certDone = Boolean(h.certDoneThisWeek);
+        if (el.certHabitBtn) {
+          el.certHabitBtn.textContent = certDone ? '☑ 1/1 wk' : '☐ 0/1 wk';
+          el.certHabitBtn.style.borderColor = certDone ? 'rgba(34, 197, 94, 0.5)' : '';
+        }
+        if (el.certOpenLink) {
+          const topCourse = Array.isArray(d.managedCourses) && d.managedCourses[0];
+          if (topCourse && topCourse.url) el.certOpenLink.href = topCourse.url;
+          if (topCourse && topCourse.course) el.certOpenLink.title = 'Open ' + topCourse.course;
+        }
 
         if (!h.studyDoneToday && new Date().getHours() >= 18 && el.statusBanner.classList.contains('hidden')) {
           showBanner('Evening reminder: today’s Study session is still pending (' + streak + 'd streak).', 'warn');
@@ -5642,6 +5670,33 @@
           }
         }
       });
+      if (el.certHabitBtn) {
+        el.certHabitBtn.addEventListener('click', async function () {
+          const h = (state.data && state.data.habits) || {};
+          const nextDone = !Boolean(h.certDoneThisWeek);
+          h.certDoneThisWeek = nextDone;
+          if (nextDone) h.studyDoneToday = true;
+          if (state.data) writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
+          renderHeader();
+          if (state.apiUrl) {
+            const payload = { action: 'toggle_cert', certDone: nextDone, countAsStudy: true };
+            if (!navigator.onLine) {
+              queuePayload(payload);
+              return;
+            }
+            try {
+              const res = await postToAppsScript(payload);
+              if (res && res.ok && res.habits) {
+                state.data.habits = res.habits;
+                writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
+                renderHeader();
+              }
+            } catch (_) {
+              queuePayload(payload);
+            }
+          }
+        });
+      }
       el.syncQueueBtn.addEventListener('click', flushQueue);
       el.settingsBtn.addEventListener('click', openSettings);
       el.closeSettingsBtn.addEventListener('click', closeSettings);
