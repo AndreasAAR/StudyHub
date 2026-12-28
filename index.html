@@ -661,6 +661,13 @@
       color: var(--muted);
     }
     .superset-box.done .superset-box-status { color: #86efac; }
+    .superset-box.superset-gated {
+      opacity: 0.48;
+      border-style: dashed;
+    }
+    .superset-box.superset-gated .superset-box-status {
+      color: #fde68a;
+    }
     .superset-box.superset-active {
       border: 2px solid #facc15 !important;
       background: linear-gradient(180deg, rgba(250, 204, 21, 0.13), rgba(15, 23, 42, 0.88));
@@ -686,6 +693,105 @@
       background: rgba(250, 204, 21, 0.18);
       border: 1px solid rgba(250, 204, 21, 0.65);
     }
+    .prog-step-box {
+      background: rgba(245, 158, 11, 0.1);
+      border: 1.5px solid rgba(250, 204, 21, 0.55);
+      border-radius: 12px;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      transition: opacity 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+    .prog-step-box.pending-sets {
+      background: rgba(15, 23, 42, 0.45);
+      border: 1px dashed var(--border);
+      opacity: 0.52;
+    }
+    .prog-step-box.pending-sets .prog-step-title {
+      color: var(--muted);
+    }
+    .prog-step-title {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #fde68a;
+      letter-spacing: 0.02em;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .prog-btn-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+    .prog-btn {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 9px;
+      padding: 8px 6px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .prog-btn:active { transform: scale(0.96); }
+    .prog-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .prog-btn.recommended {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.15);
+      color: #bae6fd;
+    }
+    .prog-btn.kg-up.recommended {
+      border-color: var(--success);
+      background: var(--success-bg);
+      color: #bbf7d0;
+    }
+    .prog-btn.kg-down, .prog-btn.rep-down {
+      border-color: rgba(245, 158, 11, 0.35);
+      color: #fde68a;
+    }
+    .ex-thumb-fallback {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+    .prog-done-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--success-bg);
+      border: 1px solid rgba(34, 197, 94, 0.42);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #bbf7d0;
+    }
+    .prog-undo-btn {
+      background: rgba(11, 17, 32, 0.55);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      color: #bbf7d0;
+      border-radius: 7px;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .prog-undo-btn:active { transform: scale(0.95); }
     .superset-divider {
       font-size: 11px;
       font-weight: 700;
@@ -706,7 +812,8 @@
     #workoutExerciseList[data-zoom="75"] { gap: 8px !important; }
     #workoutExerciseList[data-zoom="75"] .superset-box { padding: 7px; gap: 6px; border-radius: 14px; }
     #workoutExerciseList[data-zoom="75"] .card { padding: 10px 12px; gap: 7px; border-radius: 12px; }
-    #workoutExerciseList[data-zoom="75"] .ex-thumb { width: 30px !important; height: 30px !important; border-radius: 7px !important; }
+    #workoutExerciseList[data-zoom="75"] .ex-thumb,
+    #workoutExerciseList[data-zoom="75"] .ex-thumb-fallback { width: 30px !important; height: 30px !important; border-radius: 7px !important; font-size: 14px; }
     #workoutExerciseList[data-zoom="75"] .ex-name { font-size: 14px !important; }
     #workoutExerciseList[data-zoom="75"] .workout-stat-group { padding: 2px 6px; font-size: 11.5px; }
     #workoutExerciseList[data-zoom="75"] .workout-stat-input { font-size: 13px; width: 42px; padding: 1px 3px; }
@@ -714,20 +821,26 @@
     #workoutExerciseList[data-zoom="75"] .set-pill { padding: 6px 5px; font-size: 11.5px; min-width: 58px; }
     #workoutExerciseList[data-zoom="75"] .warmup-btn { font-size: 12px; padding: 4px 8px; }
     #workoutExerciseList[data-zoom="75"] .warmup-btn.done { font-size: 10px; padding: 2px 6px; }
+    #workoutExerciseList[data-zoom="75"] .prog-step-box { padding: 6px 7px; gap: 5px; }
+    #workoutExerciseList[data-zoom="75"] .prog-btn { padding: 5px 6px; font-size: 11px; min-width: 56px; }
 
     #workoutExerciseList[data-zoom="85"] { gap: 10px !important; }
     #workoutExerciseList[data-zoom="85"] .superset-box { padding: 8px; gap: 8px; }
     #workoutExerciseList[data-zoom="85"] .card { padding: 13px 14px; gap: 10px; }
-    #workoutExerciseList[data-zoom="85"] .ex-thumb { width: 36px !important; height: 36px !important; }
+    #workoutExerciseList[data-zoom="85"] .ex-thumb,
+    #workoutExerciseList[data-zoom="85"] .ex-thumb-fallback { width: 36px !important; height: 36px !important; font-size: 16px; }
     #workoutExerciseList[data-zoom="85"] .ex-name { font-size: 15.5px !important; }
     #workoutExerciseList[data-zoom="85"] .set-pill { padding: 7px 6px; font-size: 12px; }
+    #workoutExerciseList[data-zoom="85"] .prog-btn { padding: 6px 7px; font-size: 11.5px; }
 
     #workoutExerciseList[data-zoom="115"] .card { padding: 20px; gap: 16px; }
-    #workoutExerciseList[data-zoom="115"] .ex-thumb { width: 52px !important; height: 52px !important; }
+    #workoutExerciseList[data-zoom="115"] .ex-thumb,
+    #workoutExerciseList[data-zoom="115"] .ex-thumb-fallback { width: 52px !important; height: 52px !important; font-size: 22px; }
     #workoutExerciseList[data-zoom="115"] .ex-name { font-size: 19px !important; }
     #workoutExerciseList[data-zoom="115"] .workout-stat-input { font-size: 17px; }
     #workoutExerciseList[data-zoom="115"] .set-pill { padding: 12px 10px; font-size: 14.5px; }
     #workoutExerciseList[data-zoom="115"] .warmup-btn { font-size: 15px; padding: 8px 13px; }
+    #workoutExerciseList[data-zoom="115"] .prog-btn { padding: 9px 10px; font-size: 13.5px; }
     #workoutShell {
       padding-bottom: 84px;
     }
@@ -1277,9 +1390,10 @@
         <button class="icon-btn" id="workoutLockToggleBtn" type="button" style="font-size:12px;padding:5px 9px;">🔓 Unlock</button>
       </div>
 
+      <div class="banner info hidden" id="workoutRestBanner"></div>
       <div class="banner warn hidden" id="workoutPausedBanner"></div>
 
-      <div class="muted-text" style="font-size:12px;padding:0 2px;">💡 <strong>Double progression:</strong> Hit all sets cleanly → tap <em>Raise rep? (+1)</em>. At top of range (16 or 20) → raise kg &amp; reset to 8 or 12.</div>
+      <div class="muted-text" style="font-size:12px;padding:0 2px;">💡 <strong>Double progression:</strong> Finish all sets → step each lift up or down (−/+ rep or −/+ kg) before moving to the next superset.</div>
 
       <div class="form-check-card hidden" id="workoutFormCheckCard">
         <div class="meta-row" style="justify-content:space-between;">
@@ -1667,6 +1781,7 @@
         workoutLockBanner: document.getElementById('workoutLockBanner'),
         workoutLockBannerText: document.getElementById('workoutLockBannerText'),
         workoutLockToggleBtn: document.getElementById('workoutLockToggleBtn'),
+        workoutRestBanner: document.getElementById('workoutRestBanner'),
         workoutPausedBanner: document.getElementById('workoutPausedBanner'),
         workoutFormCheckCard: document.getElementById('workoutFormCheckCard'),
         formCheckCheckbox: document.getElementById('formCheckCheckbox'),
@@ -2773,6 +2888,7 @@
               sets: count,
               done: ex.done !== undefined ? Boolean(ex.done) : checks.every(Boolean),
               warmupDone: ex.warmupDone !== undefined ? Boolean(ex.warmupDone) : Boolean(ex.done || checks.some(Boolean)),
+              progChoice: ex.progChoice || 'keep',
               setChecks: checks,
             });
           });
@@ -2784,6 +2900,9 @@
           return Object.assign({}, ex, {
             done: markAllDone,
             warmupDone: markAllDone,
+            progChoice: markAllDone ? 'keep' : '',
+            progLabel: '',
+            progBase: null,
             setChecks: new Array(count).fill(markAllDone),
           });
         });
@@ -3251,6 +3370,33 @@
           }
         }
 
+        if (el.workoutRestBanner) {
+          if (w.isPaused) {
+            el.workoutRestBanner.classList.add('hidden');
+          } else if (!w.lastDate) {
+            el.workoutRestBanner.className = 'banner success';
+            el.workoutRestBanner.textContent = '🟢 Safe to train — no recent session logged.';
+          } else {
+            const lp = String(w.lastDate).split('-');
+            const ld = lp.length === 3 ? new Date(Number(lp[0]), Number(lp[1]) - 1, Number(lp[2])) : null;
+            const nowDt = new Date();
+            const todayMid = new Date(nowDt.getFullYear(), nowDt.getMonth(), nowDt.getDate());
+            const diff = (ld && isFinite(ld.getTime())) ? Math.round((todayMid - ld) / 86400000) : null;
+            if (diff === 0) {
+              el.workoutRestBanner.className = 'banner warn';
+              el.workoutRestBanner.textContent = '🟡 Trained today (' + w.lastDate + ') — rest tomorrow before next session.';
+            } else if (diff === 1) {
+              el.workoutRestBanner.className = 'banner warn';
+              el.workoutRestBanner.textContent = '🟡 Trained yesterday (' + w.lastDate + ') — 1d since last session; rest today or keep light.';
+            } else if (diff !== null) {
+              el.workoutRestBanner.className = 'banner success';
+              el.workoutRestBanner.textContent = '🟢 Safe to train — ' + diff + 'd rest since ' + w.lastDate + '.';
+            } else {
+              el.workoutRestBanner.classList.add('hidden');
+            }
+          }
+        }
+
         if (w.isPaused) {
           el.sickPauseBtn.textContent = '▶ Resume Workout';
           el.workoutPausedBanner.textContent = '🤒 Sick Pause active until ' + w.pausedUntil + ' — streak & freezes locked safe.';
@@ -3269,22 +3415,55 @@
         applyWorkoutZoom(getWorkoutZoom());
 
         // Group into consecutive Superset pairs (1, 2, 3...) and sink completed pairs during active workouts
+        // During an active workout, an exercise is only fully complete once all sets are done AND next-session progression is picked.
+        const isExFullyDone = function (ex) {
+          return isLocked ? Boolean(ex.done) : Boolean(ex.done && ex.progChoice);
+        };
+        const resetProgressionIfNeeded = function (ex) {
+          if (ex.progBase) {
+            ex.reps = ex.progBase.reps;
+            ex.weightKg = ex.progBase.weightKg;
+          }
+          ex.progChoice = '';
+          ex.progLabel = '';
+          ex.progBase = null;
+          ex.repRaised = false;
+        };
         const pairs = [];
         for (let i = 0; i < state.workoutExercises.length; i += 2) {
           const slice = [{ ex: state.workoutExercises[i], origIdx: i }];
           if (i + 1 < state.workoutExercises.length) {
             slice.push({ ex: state.workoutExercises[i + 1], origIdx: i + 1 });
           }
-          const pairDone = slice.every(function (item) { return Boolean(item.ex.done); });
-          pairs.push({ pairNum: Math.floor(i / 2) + 1, items: slice, pairDone: pairDone });
+          const pairDone = slice.every(function (item) { return isExFullyDone(item.ex); });
+          const allSetsDone = slice.every(function (item) { return Boolean(item.ex.done); });
+          const progDoneCount = slice.filter(function (item) { return Boolean(item.ex.done && item.ex.progChoice); }).length;
+          pairs.push({
+            pairNum: Math.floor(i / 2) + 1,
+            items: slice,
+            pairDone: pairDone,
+            allSetsDone: allSetsDone,
+            progDoneCount: progDoneCount,
+          });
         }
         const activePairs = isLocked ? pairs : pairs.filter(function (p) { return !p.pairDone; });
         const donePairs = isLocked ? [] : pairs.filter(function (p) { return p.pairDone; });
 
+        // If any unfinished superset has a lift with all sets done awaiting its obligatory up/down pick,
+        // lock all other supersets so the user cannot skip ahead without choosing progression.
+        const blockingProgPairIdx = isLocked ? -1 : pairs.findIndex(function (p) {
+          return !p.pairDone && p.items.some(function (it) {
+            return Boolean(it.ex.done) && !it.ex.progChoice;
+          });
+        });
+
         // Resolve currently active superset pair (yellow wrapper covers BOTH exercises in the superset)
         let activePairIdx = null;
         if (!isLocked) {
-          if (typeof state.activeWorkoutPairIdx === 'number' &&
+          if (blockingProgPairIdx !== -1) {
+            activePairIdx = blockingProgPairIdx;
+            state.activeWorkoutPairIdx = activePairIdx;
+          } else if (typeof state.activeWorkoutPairIdx === 'number' &&
               pairs[state.activeWorkoutPairIdx] &&
               !pairs[state.activeWorkoutPairIdx].pairDone) {
             activePairIdx = state.activeWorkoutPairIdx;
@@ -3329,11 +3508,16 @@
         const renderPair = function (pair) {
           const pairIdx = pair.pairNum - 1;
           const ssColorIdx = (pairIdx % 3) + 1;
+          const isPairGated = blockingProgPairIdx !== -1 && !pair.pairDone && pairIdx !== blockingProgPairIdx;
+          const isCardLocked = isLocked || isPairGated;
           const isActivePair = !isLocked && !pair.pairDone && pairIdx === activePairIdx;
           const pairBox = document.createElement('div');
-          pairBox.className = 'superset-box ss-' + ssColorIdx + (pair.pairDone ? ' done' : '') + (isActivePair ? ' superset-active' : '');
+          pairBox.className = 'superset-box ss-' + ssColorIdx +
+            (pair.pairDone ? ' done' : '') +
+            (isActivePair ? ' superset-active' : '') +
+            (isPairGated ? ' superset-gated' : '');
 
-          if (!isLocked && !pair.pairDone) {
+          if (!isCardLocked && !pair.pairDone) {
             pairBox.addEventListener('click', function (ev) {
               if (ev.target && ev.target.closest('button, input, label')) return;
               if (state.activeWorkoutPairIdx !== pairIdx) {
@@ -3356,12 +3540,19 @@
             actPill.textContent = '▶ ACTIVE';
             titleGroup.appendChild(actPill);
           }
-          const doneInPair = pair.items.filter(function (it) { return Boolean(it.ex.done); }).length;
+          const doneInPair = pair.items.filter(function (it) { return isExFullyDone(it.ex); }).length;
           const ssStatus = document.createElement('span');
           ssStatus.className = 'superset-box-status';
-          ssStatus.textContent = pair.pairDone
-            ? ('✓ Pair Done (' + doneInPair + '/' + pair.items.length + ')')
-            : (doneInPair + '/' + pair.items.length + ' done · alternate sets');
+          if (pair.pairDone) {
+            ssStatus.textContent = '✓ Pair Done (' + doneInPair + '/' + pair.items.length + ')';
+          } else if (isPairGated) {
+            ssStatus.textContent = '🔒 Finish Superset ' + (blockingProgPairIdx + 1) + ' up/down first';
+          } else if (!isLocked && (pair.allSetsDone || pairIdx === blockingProgPairIdx)) {
+            ssStatus.style.color = '#fde68a';
+            ssStatus.textContent = '📈 Required: pick up/down (' + pair.progDoneCount + '/' + pair.items.length + ')';
+          } else {
+            ssStatus.textContent = doneInPair + '/' + pair.items.length + ' done · alternate sets';
+          }
           pairHeader.appendChild(titleGroup);
           pairHeader.appendChild(ssStatus);
           pairBox.appendChild(pairHeader);
@@ -3369,9 +3560,11 @@
           pair.items.forEach(function (entry) {
           const ex = entry.ex;
           const idx = entry.origIdx;
+          const exComplete = isExFullyDone(ex);
+          const needsProgStep = !isLocked && Boolean(ex.done) && !ex.progChoice;
           const card = document.createElement('div');
-          card.className = 'card' + (isLocked ? ' workout-card-locked' : '') + (ex.done ? ' workout-card-done' : '');
-          if (ex.done) {
+          card.className = 'card' + (isCardLocked ? ' workout-card-locked' : '') + (exComplete ? ' workout-card-done' : '');
+          if (exComplete) {
             card.style.borderColor = 'var(--success)';
             card.style.opacity = isLocked ? '0.84' : '0.72';
           } else if (isLocked) {
@@ -3404,8 +3597,18 @@
             thumb.alt = ex.exercise;
             thumb.loading = 'lazy';
             thumb.style.cssText = 'width:44px;height:44px;border-radius:10px;border:1px solid var(--border);object-fit:cover;flex-shrink:0;';
-            thumb.onerror = function () { thumb.style.display = 'none'; };
+            thumb.onerror = function () {
+              const fb = document.createElement('span');
+              fb.className = 'ex-thumb-fallback';
+              fb.textContent = '🏋️';
+              thumb.replaceWith(fb);
+            };
             titleWrap.appendChild(thumb);
+          } else {
+            const fb = document.createElement('span');
+            fb.className = 'ex-thumb-fallback';
+            fb.textContent = '🏋️';
+            titleWrap.appendChild(fb);
           }
           const name = document.createElement('strong');
           name.className = 'ex-name';
@@ -3436,12 +3639,18 @@
           const doneBtn = document.createElement('button');
           doneBtn.type = 'button';
           doneBtn.className = 'icon-btn';
-          doneBtn.disabled = isLocked;
-          doneBtn.textContent = ex.done ? (isLocked ? '🔒 ✓ Done' : '✓ Done') : (isLocked ? '🔒 Locked' : 'Mark Done');
-          if (ex.done) doneBtn.style.borderColor = 'var(--success)';
+          doneBtn.disabled = isCardLocked;
+          doneBtn.textContent = exComplete
+            ? (isLocked ? '🔒 ✓ Done' : '✓ Done')
+            : (needsProgStep ? '📈 Up/Down' : (isCardLocked ? '🔒 Locked' : 'Mark Done'));
+          if (exComplete) doneBtn.style.borderColor = 'var(--success)';
+          else if (needsProgStep) {
+            doneBtn.style.borderColor = 'var(--warn)';
+            doneBtn.style.color = '#fde68a';
+          }
           doneBtn.addEventListener('click', function (ev) {
             ev.stopPropagation();
-            if (isLocked) return;
+            if (isCardLocked) return;
             state.activeWorkoutPairIdx = pairIdx;
             ex.done = !ex.done;
             if (ex.done) {
@@ -3449,6 +3658,8 @@
               if (Array.isArray(ex.setChecks) && !ex.setChecks.some(Boolean)) {
                 ex.setChecks = ex.setChecks.map(function () { return true; });
               }
+            } else {
+              resetProgressionIfNeeded(ex);
             }
             saveWorkoutDraft();
             renderWorkoutView();
@@ -3482,16 +3693,20 @@
           repsInput.step = '1';
           repsInput.min = '1';
           repsInput.value = ex.reps;
-          repsInput.disabled = isLocked;
+          repsInput.disabled = isCardLocked;
           repsInput.className = 'workout-stat-input';
           repsInput.setAttribute('aria-label', ex.exercise + ' reps');
+          let editStartReps = ex.reps;
+          let editStartKg = ex.weightKg;
           repsInput.addEventListener('focus', function () {
-            if (!isLocked && !pair.pairDone && state.activeWorkoutPairIdx !== pairIdx) {
+            editStartReps = ex.reps;
+            editStartKg = ex.weightKg;
+            if (!isCardLocked && !pair.pairDone && state.activeWorkoutPairIdx !== pairIdx) {
               highlightActiveSupersetInPlace(pairBox, pairIdx);
             }
           });
           repsInput.addEventListener('input', function () {
-            if (isLocked) return;
+            if (isCardLocked) return;
             const v = Math.floor(Number(repsInput.value));
             if (!isNaN(v) && v >= 1) {
               ex.reps = v;
@@ -3499,10 +3714,18 @@
             }
           });
           repsInput.addEventListener('change', function () {
-            if (isLocked) return;
+            if (isCardLocked) return;
             const v = Math.floor(Number(repsInput.value));
             if (!isNaN(v) && v >= 1) {
               ex.reps = v;
+              if (!isLocked && ex.done && !ex.progChoice && v !== editStartReps) {
+                state.activeWorkoutPairIdx = pairIdx;
+                ex.progBase = { reps: editStartReps, weightKg: editStartKg };
+                ex.progChoice = 'manual_rep';
+                ex.progLabel = 'Custom (' + v + 'r' + (ex.weightKg > 0 ? (' @ ' + ex.weightKg + ' kg') : '') + ')';
+              } else if (ex.progChoice) {
+                ex.progLabel = '';
+              }
               saveWorkoutDraft();
               renderWorkoutView();
             }
@@ -3525,16 +3748,18 @@
           weightInput.step = '0.5';
           weightInput.min = '0';
           weightInput.value = ex.weightKg;
-          weightInput.disabled = isLocked;
+          weightInput.disabled = isCardLocked;
           weightInput.className = 'workout-stat-input';
           weightInput.setAttribute('aria-label', ex.exercise + ' weight kg');
           weightInput.addEventListener('focus', function () {
-            if (!isLocked && !pair.pairDone && state.activeWorkoutPairIdx !== pairIdx) {
+            editStartReps = ex.reps;
+            editStartKg = ex.weightKg;
+            if (!isCardLocked && !pair.pairDone && state.activeWorkoutPairIdx !== pairIdx) {
               highlightActiveSupersetInPlace(pairBox, pairIdx);
             }
           });
           weightInput.addEventListener('input', function () {
-            if (isLocked) return;
+            if (isCardLocked) return;
             const v = Number(weightInput.value);
             if (!isNaN(v) && v >= 0) {
               ex.weightKg = Math.round(v * 100) / 100;
@@ -3542,10 +3767,19 @@
             }
           });
           weightInput.addEventListener('change', function () {
-            if (isLocked) return;
+            if (isCardLocked) return;
             const v = Number(weightInput.value);
             if (!isNaN(v) && v >= 0) {
-              ex.weightKg = Math.round(v * 100) / 100;
+              const roundedV = Math.round(v * 100) / 100;
+              ex.weightKg = roundedV;
+              if (!isLocked && ex.done && !ex.progChoice && roundedV !== editStartKg) {
+                state.activeWorkoutPairIdx = pairIdx;
+                ex.progBase = { reps: editStartReps, weightKg: editStartKg };
+                ex.progChoice = 'manual_kg';
+                ex.progLabel = 'Custom (' + ex.reps + 'r @ ' + roundedV + ' kg)';
+              } else if (ex.progChoice) {
+                ex.progLabel = '';
+              }
               saveWorkoutDraft();
               renderWorkoutView();
             }
@@ -3572,7 +3806,7 @@
           hintsRow.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
           const wKg = Number(ex.weightKg) || 0;
           const isWarmupDone = Boolean(ex.warmupDone || ex.done);
-          if (!isLocked || isWarmupDone) {
+          {
             const roundW = function (pct) {
               const inc = wKg >= 40 ? 2.5 : (wKg >= 10 ? 1 : 0.5);
               return Math.max(inc, Math.round((wKg * pct) / inc) * inc);
@@ -3585,10 +3819,10 @@
             };
             const warmupBtn = document.createElement('button');
             warmupBtn.type = 'button';
-            warmupBtn.disabled = isLocked;
+            warmupBtn.disabled = isCardLocked;
             warmupBtn.className = 'warmup-btn' + (isWarmupDone ? ' done' : '');
             if (isWarmupDone) {
-              warmupBtn.appendChild(mkSpan('', '✓ Wmp done'));
+              warmupBtn.appendChild(mkSpan('', '✓ Warm-up done'));
             } else {
               warmupBtn.appendChild(mkSpan('', '🔥 Warm-up:'));
               if (idx < 4 && wKg >= 40) {
@@ -3604,12 +3838,12 @@
                 warmupBtn.appendChild(mkSpan('', '(60%)'));
               } else {
                 warmupBtn.appendChild(mkSpan('rep-num', '8×'));
-                warmupBtn.appendChild(mkSpan('', 'slow BW groove'));
+                warmupBtn.appendChild(mkSpan('', 'bodyweight'));
               }
             }
             warmupBtn.addEventListener('click', function (ev) {
               ev.stopPropagation();
-              if (isLocked) return;
+              if (isCardLocked) return;
               state.activeWorkoutPairIdx = pairIdx;
               ex.warmupDone = !Boolean(ex.warmupDone);
               saveWorkoutDraft();
@@ -3617,42 +3851,7 @@
             });
             hintsRow.appendChild(warmupBtn);
           }
-          if (!isLocked && ex.done && Number(ex.reps) < maxRep) {
-            if (!ex.repRaised) {
-              const raiseRepBtn = document.createElement('button');
-              raiseRepBtn.type = 'button';
-              raiseRepBtn.className = 'icon-btn';
-              raiseRepBtn.style.cssText = 'font-size:12px;padding:4px 8px;border-color:var(--accent);color:var(--accent);';
-              raiseRepBtn.textContent = 'Raise rep? (+1)';
-              raiseRepBtn.addEventListener('click', function () {
-                ex.reps = (Number(ex.reps) || 0) + 1;
-                ex.repRaised = true;
-                saveWorkoutDraft();
-                renderWorkoutView();
-              });
-              hintsRow.appendChild(raiseRepBtn);
-            } else {
-              const raisedTag = document.createElement('span');
-              raisedTag.style.cssText = 'font-size:12px;color:var(--success);padding:4px 6px;';
-              raisedTag.textContent = '✓ +1 rep';
-              hintsRow.appendChild(raisedTag);
-            }
-          }
-          if (!isLocked && Number(ex.reps) > minRep) {
-            const levelBtn = document.createElement('button');
-            levelBtn.type = 'button';
-            levelBtn.className = 'icon-btn';
-            levelBtn.style.cssText = 'font-size:12px;padding:4px 8px;' + (Number(ex.reps) >= maxRep ? 'border-color:var(--success);color:var(--success);' : '');
-            levelBtn.textContent = '⬆ +1kg → ' + minRep + 'r';
-            levelBtn.addEventListener('click', function () {
-              ex.weightKg = Number(ex.weightKg || 0) + 1;
-              ex.reps = minRep;
-              saveWorkoutDraft();
-              renderWorkoutView();
-            });
-            hintsRow.appendChild(levelBtn);
-          }
-          if (hintsRow.childNodes.length > 0) card.appendChild(hintsRow);
+          card.appendChild(hintsRow);
 
           const setCount = Math.max(1, Number(ex.sets) || 3);
           if (!Array.isArray(ex.setChecks) || ex.setChecks.length !== setCount) {
@@ -3663,22 +3862,183 @@
           for (let s = 0; s < setCount; s++) {
             const sb = document.createElement('button');
             sb.type = 'button';
-            sb.disabled = isLocked;
+            sb.disabled = isCardLocked;
             sb.className = 'set-pill' + (ex.setChecks[s] ? ' done' : '');
-            sb.textContent = (ex.setChecks[s] ? '✓ ' : '') + 'Set ' + (s + 1) + ' (' + ex.reps + ')';
+            const displaySetReps = (ex.progBase && ex.progBase.reps) ? ex.progBase.reps : ex.reps;
+            sb.textContent = (ex.setChecks[s] ? '✓ ' : '') + 'Set ' + (s + 1) + ' (' + displaySetReps + ')';
             sb.addEventListener('click', function (ev) {
               ev.stopPropagation();
-              if (isLocked) return;
+              if (isCardLocked) return;
               state.activeWorkoutPairIdx = pairIdx;
               ex.setChecks[s] = !ex.setChecks[s];
               if (ex.setChecks[s]) ex.warmupDone = true;
-              ex.done = ex.setChecks.every(Boolean);
+              const nowDone = ex.setChecks.every(Boolean);
+              if (!nowDone && ex.done) {
+                resetProgressionIfNeeded(ex);
+              }
+              ex.done = nowDone;
               saveWorkoutDraft();
               renderWorkoutView();
             });
             setsRow.appendChild(sb);
           }
           card.appendChild(setsRow);
+
+          // Normalized Next-Session Progression Section (same 2×2 layout on EVERY exercise card:
+          // Left = Down / Too heavy, Right = Up / Too easy; Top = Reps, Bottom = Weight kg)
+          {
+            const stepKg = (Number(ex.stepKg) > 0) ? Number(ex.stepKg) : 1;
+            const roundKgVal = function (val) { return Math.max(0, Math.round(val * 100) / 100); };
+            if (!isLocked && ex.done && ex.progChoice) {
+              const doneRow = document.createElement('div');
+              doneRow.className = 'prog-done-row';
+              const summaryTxt = document.createElement('span');
+              summaryTxt.textContent = '✓ Next: ' + (ex.progLabel || (ex.reps + 'r @ ' + ex.weightKg + ' kg'));
+              const undoBtn = document.createElement('button');
+              undoBtn.type = 'button';
+              undoBtn.className = 'prog-undo-btn';
+              undoBtn.textContent = '↺ Change';
+              undoBtn.addEventListener('click', function (ev) {
+                ev.stopPropagation();
+                state.activeWorkoutPairIdx = pairIdx;
+                resetProgressionIfNeeded(ex);
+                saveWorkoutDraft();
+                renderWorkoutView();
+              });
+              doneRow.appendChild(summaryTxt);
+              doneRow.appendChild(undoBtn);
+              card.appendChild(doneRow);
+            } else if (isLocked) {
+              const doneRow = document.createElement('div');
+              doneRow.className = 'prog-done-row';
+              doneRow.style.opacity = '0.82';
+              const summaryTxt = document.createElement('span');
+              summaryTxt.textContent = ex.progLabel
+                ? ('✓ Next: ' + ex.progLabel)
+                : ('✓ Logged: ' + ex.reps + 'r @ ' + ex.weightKg + ' kg');
+              doneRow.appendChild(summaryTxt);
+              card.appendChild(doneRow);
+            } else {
+              const setsReady = Boolean(ex.done);
+              const baseReps = Math.max(1, Number(ex.reps) || minRep);
+              const baseKg = Math.max(0, Number(ex.weightKg) || 0);
+              const progBox = document.createElement('div');
+              progBox.className = 'prog-step-box' + (setsReady ? '' : ' pending-sets');
+
+              const progTitle = document.createElement('div');
+              progTitle.className = 'prog-step-title';
+              const progHeading = document.createElement('span');
+              progHeading.textContent = setsReady
+                ? '📈 Too heavy (←), too easy (→), or edit kg'
+                : '📈 Next session target · unlocks after sets';
+              const progRange = document.createElement('span');
+              progRange.style.color = 'var(--muted)';
+              progRange.textContent = minRep + '–' + maxRep + 'r';
+              progTitle.appendChild(progHeading);
+              progTitle.appendChild(progRange);
+              progBox.appendChild(progTitle);
+
+              const applyChoice = function (choiceId, nextReps, nextKg, labelTxt) {
+                if (!setsReady || isCardLocked) return;
+                state.activeWorkoutPairIdx = pairIdx;
+                if (!ex.progBase) {
+                  ex.progBase = { reps: baseReps, weightKg: baseKg };
+                }
+                ex.reps = nextReps;
+                ex.weightKg = nextKg;
+                ex.progChoice = choiceId;
+                ex.progLabel = labelTxt;
+                ex.repRaised = (choiceId === 'rep_up');
+                saveWorkoutDraft();
+                renderWorkoutView();
+              };
+
+              const grid = document.createElement('div');
+              grid.className = 'prog-btn-grid';
+
+              const lowerKg = roundKgVal(baseKg - stepKg);
+              const higherKg = roundKgVal(baseKg + stepKg);
+              const rollsDownKg = baseReps <= minRep && baseKg > 0;
+              const rollsUpKg = baseReps >= maxRep && baseKg > 0;
+              const options = [
+                rollsDownKg ? {
+                  id: 'kg_down',
+                  cls: 'prog-btn rep-down',
+                  text: '−1 → −' + stepKg + 'kg/' + maxRep + 'r',
+                  title: 'Below min rep (' + minRep + '): auto-drop to ' + lowerKg + ' kg & reset reps to ' + maxRep,
+                  disabled: !setsReady || isCardLocked,
+                  nextReps: maxRep,
+                  nextKg: lowerKg,
+                  label: '−' + stepKg + 'kg → ' + maxRep + 'r (' + lowerKg + ' kg)',
+                } : {
+                  id: 'rep_down',
+                  cls: 'prog-btn rep-down',
+                  text: '−1 rep',
+                  title: 'Too heavy: drop target to ' + Math.max(1, baseReps - 1) + ' reps',
+                  disabled: !setsReady || isCardLocked || baseReps <= 1,
+                  nextReps: Math.max(1, baseReps - 1),
+                  nextKg: baseKg,
+                  label: '−1 rep → ' + Math.max(1, baseReps - 1) + 'r',
+                },
+                rollsUpKg ? {
+                  id: 'kg_up',
+                  cls: 'prog-btn kg-up' + (setsReady ? ' recommended' : ''),
+                  text: '+1 → +' + stepKg + 'kg/' + minRep + 'r',
+                  title: 'Above max rep (' + maxRep + '): auto-step up to ' + higherKg + ' kg & reset reps to ' + minRep,
+                  disabled: !setsReady || isCardLocked,
+                  nextReps: minRep,
+                  nextKg: higherKg,
+                  label: '+' + stepKg + 'kg → ' + minRep + 'r (' + higherKg + ' kg)',
+                } : {
+                  id: 'rep_up',
+                  cls: 'prog-btn' + (setsReady ? ' recommended' : ''),
+                  text: '+1 rep',
+                  title: 'Too easy: raise target to ' + (baseReps + 1) + ' reps',
+                  disabled: !setsReady || isCardLocked,
+                  nextReps: baseReps + 1,
+                  nextKg: baseKg,
+                  label: '+1 rep → ' + (baseReps + 1) + 'r',
+                },
+                {
+                  id: 'kg_down',
+                  cls: 'prog-btn kg-down',
+                  text: '⬇ −' + stepKg + 'kg → ' + maxRep + 'r',
+                  title: baseKg > 0 ? ('Too heavy: drop to ' + lowerKg + ' kg & reset reps to ' + maxRep) : 'Bodyweight (0 kg)',
+                  disabled: !setsReady || isCardLocked || baseKg <= 0,
+                  nextReps: maxRep,
+                  nextKg: lowerKg,
+                  label: '−' + stepKg + 'kg → ' + maxRep + 'r (' + lowerKg + ' kg)',
+                },
+                {
+                  id: 'kg_up',
+                  cls: 'prog-btn kg-up' + (setsReady && rollsUpKg ? ' recommended' : ''),
+                  text: '⬆ +' + stepKg + 'kg → ' + minRep + 'r',
+                  title: baseKg > 0 ? ('Too easy: step up to ' + higherKg + ' kg & reset reps to ' + minRep) : 'Bodyweight (0 kg) — use +1 rep or type weight',
+                  disabled: !setsReady || isCardLocked || baseKg <= 0,
+                  nextReps: minRep,
+                  nextKg: higherKg,
+                  label: '+' + stepKg + 'kg → ' + minRep + 'r (' + higherKg + ' kg)',
+                },
+              ];
+
+              options.forEach(function (opt) {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = opt.cls;
+                b.textContent = opt.text;
+                b.title = opt.title;
+                if (opt.disabled) b.disabled = true;
+                b.addEventListener('click', function (ev) {
+                  ev.stopPropagation();
+                  applyChoice(opt.id, opt.nextReps, opt.nextKg, opt.label);
+                });
+                grid.appendChild(b);
+              });
+
+              progBox.appendChild(grid);
+              card.appendChild(progBox);
+            }
+          }
           pairBox.appendChild(card);
           });
           el.workoutExerciseList.appendChild(pairBox);
@@ -5606,6 +5966,15 @@
           } else {
             saveEditedWorkoutSession();
           }
+          return;
+        }
+        const pendingProg = state.workoutExercises.find(function (ex) {
+          return Boolean(ex.done) && !ex.progChoice;
+        });
+        if (pendingProg) {
+          showBanner('Pick up or down target for ' + pendingProg.exercise + ' before finishing.', 'warn');
+          const box = el.workoutExerciseList.querySelector('.prog-step-box:not(.pending-sets)');
+          if (box && box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
           return;
         }
         completeWorkoutSession();

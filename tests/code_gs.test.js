@@ -1240,6 +1240,15 @@ test('workout alternation chains from last logged day (ABA+B -> ABA, 2-day AB ->
     WORKOUT_LAST_EVALUATED_WEEK: '2026-W50',
   };
   const ctx = loadCodeGs(sheets, props);
+  const RealDate = Date;
+  ctx.Date = class extends RealDate {
+    constructor(...args) {
+      super(...(args.length ? args : ['2026-12-26T12:00:00Z']));
+    }
+    static now() {
+      return new RealDate('2026-12-26T12:00:00Z').getTime();
+    }
+  };
   ctx.Utilities.formatDate = (d) => {
     const dt = d instanceof Date ? d : new Date(d);
     const y = dt.getUTCFullYear();
