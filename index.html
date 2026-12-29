@@ -4297,8 +4297,15 @@
           el.domainWorkoutBtn.textContent = '🏋️ Workout ✓';
         }
 
+        const duoDone = Boolean(h.duolingoDoneToday);
+        const khanDone = Boolean(h.khanDoneThisWeek);
         if (el.dayStatusPill) {
-          if (studyDone && wkStatus.state === 'train') {
+          if (studyDone && !duoDone) {
+            el.dayStatusPill.textContent = wkStatus.state === 'train'
+              ? ('✅ Study · ☐ Duo · 🔥 Train ' + wkStatus.nextDay)
+              : '✅ Study · ☐ Duo';
+            el.dayStatusPill.className = 'pill warn';
+          } else if (studyDone && wkStatus.state === 'train') {
             el.dayStatusPill.textContent = '✅ Study · 🔥 Train ' + wkStatus.nextDay;
             el.dayStatusPill.className = 'pill warn';
           } else if (studyDone && wkStatus.state === 'rest') {
@@ -4314,6 +4321,14 @@
             el.dayStatusPill.textContent = '⏳ Study Pending';
             el.dayStatusPill.className = 'pill warn';
           }
+        }
+        if (el.studyDoneBanner && studyDone) {
+          const openHabits = [];
+          if (!duoDone) openHabits.push('☐ Duolingo (today)');
+          if (!khanDone) openHabits.push('☐ Khan (0/1 wk)');
+          el.studyDoneBanner.textContent = openHabits.length
+            ? ('✅ Today’s Study is done! Still open: ' + openHabits.join(' · ') + '.')
+            : '✅ Today’s Study, Duolingo & Khan are all checked off!';
         }
       }
 
@@ -4349,12 +4364,16 @@
         el.streakFreezesPill.textContent = '❄️ ' + freezes + '/' + maxFreezes + ' Freezes';
         const duoStreak = h.duolingoStreak || 0;
         const duoDone = Boolean(h.duolingoDoneToday);
-        el.duolingoHabitBtn.textContent = (duoDone ? '✓ ' : '') + '🦉 Duolingo ' + duoStreak + 'd';
-        el.duolingoHabitBtn.style.borderColor = duoDone ? 'rgba(34, 197, 94, 0.5)' : '';
+        el.duolingoHabitBtn.textContent = (duoDone ? '☑ ' : '☐ ') + '🦉 Duolingo ' + duoStreak + 'd';
+        el.duolingoHabitBtn.style.borderColor = duoDone ? 'rgba(34, 197, 94, 0.55)' : 'rgba(245, 158, 11, 0.55)';
+        el.duolingoHabitBtn.style.background = duoDone ? 'rgba(34, 197, 94, 0.12)' : 'rgba(245, 158, 11, 0.1)';
+        el.duolingoHabitBtn.style.color = duoDone ? '#86efac' : '#fcd34d';
 
         const khanDone = Boolean(h.khanDoneThisWeek);
         el.khanHabitBtn.textContent = khanDone ? '☑ 1/1 wk' : '☐ 0/1 wk';
-        el.khanHabitBtn.style.borderColor = khanDone ? 'rgba(34, 197, 94, 0.5)' : '';
+        el.khanHabitBtn.style.borderColor = khanDone ? 'rgba(34, 197, 94, 0.55)' : 'rgba(245, 158, 11, 0.55)';
+        el.khanHabitBtn.style.background = khanDone ? 'rgba(34, 197, 94, 0.12)' : 'rgba(245, 158, 11, 0.1)';
+        el.khanHabitBtn.style.color = khanDone ? '#86efac' : '#fcd34d';
 
         const certDone = Boolean(h.certDoneThisWeek);
         if (el.certHabitBtn) {
@@ -4369,6 +4388,8 @@
 
         if (!h.studyDoneToday && new Date().getHours() >= 18 && el.statusBanner.classList.contains('hidden')) {
           showBanner('Evening reminder: today’s Study session is still pending (' + streak + 'd streak).', 'warn');
+        } else if (h.studyDoneToday && !duoDone && new Date().getHours() >= 18 && el.statusBanner.classList.contains('hidden')) {
+          showBanner('Evening reminder: 🦉 Duolingo (' + duoStreak + 'd) is still unchecked today.', 'warn');
         }
         updateTabStatusIndicators();
       }
