@@ -231,6 +231,16 @@ function dispatchPost_(ss, payload, now, todayIso) {
     };
   }
 
+  if (payload.action === 'upsert_study_content') {
+    const upserted = upsertStudyContent_(ss, payload, todayIso);
+    return {
+      ok: true,
+      updated: upserted,
+      studySnapshot: buildStudySnapshot_(ss),
+      savedAt: now.toISOString(),
+    };
+  }
+
   if (payload.action === 'queue_missed_bank_push') {
     const gemini = readGeminiStandardStudy_(ss);
     const activeArc = normalizeActiveArc_(gemini.Active_Study_Arc);
@@ -2021,6 +2031,141 @@ function maybeGenerateMissingLesson_(ss, snap) {
       message: 'Gemini fallback failed (' + (err && err.message ? err.message : String(err)) + ') — using manual fallback.',
     };
   }
+}
+
+function upsertStudyContent_(ss, payload, todayIso) {
+  const updated = [];
+  if (payload.sprintLesson && typeof payload.sprintLesson === 'object') {
+    const sl = payload.sprintLesson;
+    const sheet = getAllowedSheet_(ss, ALLOWED_TABS.SPRINT_LESSONS_LOG);
+    if (sheet) {
+      const rows = sheet.getDataRange().getValues();
+      const headers = rows[0] || [];
+      const colCode = findCol_(headers, ['lesson_code', 'code', 'lesson']);
+      const colTitle = findCol_(headers, ['title', 'topic', 'name']);
+      const colStatus = findCol_(headers, ['status', 'state']);
+      const colMat = findCol_(headers, ['study_material', 'material', 'theory']);
+      const colQuiz = findCol_(headers, ['quiz_questions', 'quiz', 'questions']);
+      const colNb = findCol_(headers, ['notebooklm_url', 'notebook_url', 'notebooklm']);
+
+      let targetRow = Number(sl.rowIndex) || 0;
+      const codeStr = String(sl.lessonCode || '').trim();
+      if (targetRow < 2 && codeStr && colCode >= 0) {
+        for (let r = 1; r < rows.length; r++) {
+          if (String(rows[r][colCode] || '').trim() === codeStr) {
+            targetRow = r + 1;
+            break;
+          }
+        }
+      }
+      if (targetRow >= 2) {
+        if (sl.title && colTitle >= 0) sheet.getRange(targetRow, colTitle + 1).setValue(String(sl.title));
+        if (sl.status && colStatus >= 0) sheet.getRange(targetRow, colStatus + 1).setValue(String(sl.status));
+        if (sl.studyMaterial !== undefined && colMat >= 0) sheet.getRange(targetRow, colMat + 1).setValue(String(sl.studyMaterial));
+        if (sl.quizQuestions !== undefined && colQuiz >= 0) {
+          const qStr = typeof sl.quizQuestions === 'string' ? sl.quizQuestions : JSON.stringify(sl.quizQuestions);
+          sheet.getRange(targetRow, colQuiz + 1).setValue(qStr);
+        }
+        if (sl.notebookUrl && colNb >= 0) sheet.getRange(targetRow, colNb + 1).setValue(String(sl.notebookUrl));
+        updated.push('Sprint_Lessons_Log:row_' + targetRow);
+      } else if (sl.appendIfMissing && codeStr) {
+        const newRow = new Array(Math.max(headers.length, 6)).fill('');
+        if (colCode >= 0) newRow[colCode] = codeStr;
+        if (colTitle >= 0) newRow[colTitle] = String(sl.title || codeStr);
+        if (colStatus >= 0) newRow[colStatus] = String(sl.status || 'Pending');
+        if (colMat >= 0 && sl.studyMaterial) newRow[colMat] = String(sl.studyMaterial);
+        if (colQuiz >= 0 && sl.quizQuestions) {
+          newRow[colQuiz] = typeof sl.quizQuestions === 'string' ? sl.quizQuestions : JSON.stringify(sl.quizQuestions);
+        }
+        if (colNb >= 0 && sl.notebookUrl) newRow[colNb] = String(sl.notebookUrl);
+        sheet.appendRow(newRow);
+        updated.push('Sprint_Lessons_Log:appended_' + codeStr);
+      }
+    }
+  }
+
+  if (payload.shortPrimer && typeof payload.shortPrimer === 'object') {
+    const sp = payload.shortPrimer;
+    const pSheet = getAllowedSheet_(ss, ALLOWED_TABS.SHORT_PRIMERS);
+    if (pSheet) {
+      const rows = pSheet.getDataRange().getValues();
+      const headers = rows[0] || [];
+      const colCode = findCol_(headers, ['primer_code', 'code']);
+      const colTitle = findCol_(headers, ['title', 'topic']);
+      const colSum = findCol_(headers, ['summary']);
+      const colMat = findCol_(headers, ['study_material', 'material', 'theory']);
+      const colStatus = findCol_(headers, ['status', 'state']);
+      const colQuiz = findCol_(headers, ['quiz_questions', 'quiz', 'questions']);
+
+      let targetRow = Number(sp.rowIndex) || 0;
+      const pCode = String(sp.primerCode || '').trim();
+      if (targetRow < 2 && pCode && colCode >= 0) {
+        for (let r = 1; r < rows.length; r++) {
+          if (String(rows[r][colCode] || '').trim() === pCode) {
+            targetRow = r + 1;
+            break;
+          }
+        }
+      }
+      if (targetRow >= 2) {
+        if (sp.title && colTitle >= 0) pSheet.getRange(targetRow, colTitle + 1).setValue(String(sp.title));
+        if (sp.summary !== undefined && colSum >= 0) pSheet.getRange(targetRow, colSum + 1).setValue(String(sp.summary));
+        if (sp.studyMaterial !== undefined && colMat >= 0) pSheet.getRange(targetRow, colMat + 1).setValue(String(sp.studyMaterial));
+        if (sp.status && colStatus >= 0) pSheet.getRange(targetRow, colStatus + 1).setValue(String(sp.status));
+        if (sp.quizQuestions !== undefined && colQuiz >= 0) {
+          pSheet.getRange(targetRow, colQuiz + 1).setValue(typeof sp.quizQuestions === 'string' ? sp.quizQuestions : JSON.stringify(sp.quizQuestions));
+        }
+        updated.push('Short_Primers:row_' + targetRow);
+      } else if (sp.appendIfMissing && pCode) {
+        const newRow = new Array(Math.max(headers.length, 6)).fill('');
+        if (colCode >= 0) newRow[colCode] = pCode;
+        if (colTitle >= 0) newRow[colTitle] = String(sp.title || pCode);
+        if (colSum >= 0) newRow[colSum] = String(sp.summary || '');
+        if (colMat >= 0) newRow[colMat] = String(sp.studyMaterial || '');
+        if (colStatus >= 0) newRow[colStatus] = String(sp.status || 'Pending');
+        if (colQuiz >= 0 && sp.quizQuestions) {
+          newRow[colQuiz] = typeof sp.quizQuestions === 'string' ? sp.quizQuestions : JSON.stringify(sp.quizQuestions);
+        }
+        pSheet.appendRow(newRow);
+        updated.push('Short_Primers:appended_' + pCode);
+      }
+    }
+  }
+
+  if (payload.geminiKeys && typeof payload.geminiKeys === 'object') {
+    const gSheet = getAllowedSheet_(ss, ALLOWED_TABS.GEMINI_UPDATED_DATA);
+    if (gSheet) {
+      const rows = gSheet.getDataRange().getValues();
+      const allowedKeys = [
+        'Study_Media_Recommendations',
+        'Primer_Media_Recommendations',
+        'Tech_News_Digest',
+        'Active_Study_Arc',
+        'Active_Book_Pipeline',
+        'Primer_Notebook_URL',
+        'News_Notebook_URL',
+      ];
+      Object.keys(payload.geminiKeys).forEach(function (k) {
+        if (allowedKeys.indexOf(k) === -1) return;
+        const rawVal = payload.geminiKeys[k];
+        const valStr = typeof rawVal === 'string' ? rawVal : JSON.stringify(rawVal);
+        let foundRow = -1;
+        for (let r = 0; r < rows.length; r++) {
+          if (String(rows[r][0] || '').trim() === k) {
+            foundRow = r + 1;
+            break;
+          }
+        }
+        if (foundRow >= 1) {
+          gSheet.getRange(foundRow, 2).setValue(valStr);
+        } else {
+          gSheet.appendRow([k, valStr, '[Owner: Standard_Study]']);
+        }
+        updated.push('Gemini_Updated_Data:' + k);
+      });
+    }
+  }
+  return updated;
 }
 
 function syncWeakSpotsDoc_(markdown) {

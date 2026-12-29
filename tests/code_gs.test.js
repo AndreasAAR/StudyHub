@@ -1388,3 +1388,46 @@ test('maybeGenerateMissingLesson_ reports NO_KEY when missing and enforces 3/day
   assert.equal(resCapped.fallbackInfo.status, 'DAILY_CAP');
   assert.equal(resCapped.fallbackInfo.usedToday, 3);
 });
+
+test('upsert_study_content updates Sprint_Lessons_Log, Short_Primers, and [Owner: Standard_Study] keys', () => {
+  const sheets = defaultSheets();
+  sheets.Sprint_Lessons_Log._rows[0].push('Study_Material');
+  sheets.Short_Primers = createMockSheet([
+    ['Primer_Code', 'Title', 'Summary', 'Study_Material', 'Status', 'Quiz_Questions'],
+  ]);
+  const ctx = loadCodeGs(sheets, { STUDYHUB_TOKEN: 'secret-test-token' });
+
+  const res = JSON.parse(ctx.doPost({
+    postData: {
+      contents: JSON.stringify({
+        token: 'secret-test-token',
+        action: 'upsert_study_content',
+        sprintLesson: {
+          lessonCode: '[B-Ch.2]',
+          studyMaterial: '## 0. Plain-English Foundation\nUpdated theory.',
+          quizQuestions: [{ id: 'q1', type: 'single_select', prompt: 'Why?', options: [{ id: 'a', text: 'Yes' }], correct_ids: ['a'] }],
+        },
+        shortPrimer: {
+          primerCode: '[Primer-99]',
+          title: 'HTTP Caching',
+          summary: 'ETags & TTLs',
+          studyMaterial: '## 0. Plain-English Foundation\nPrimer text.',
+          status: 'Pending',
+          appendIfMissing: true,
+        },
+        geminiKeys: {
+          Tech_News_Digest: [{ code: '[N-1]', title: 'Iceberg 1.8', summary: 'Compaction improvements.' }],
+          HSF_MAD_Pulse: 'should_be_ignored',
+        },
+      }),
+    },
+  }).getContent());
+
+  assert.equal(res.ok, true);
+  assert.ok(res.updated.includes('Sprint_Lessons_Log:row_3'));
+  assert.ok(res.updated.includes('Short_Primers:appended_[Primer-99]'));
+  assert.ok(res.updated.includes('Gemini_Updated_Data:Tech_News_Digest'));
+  assert.ok(!res.updated.some((u) => u.includes('HSF_MAD_Pulse')));
+  assert.equal(res.studySnapshot.currentLesson.studyMaterial, '## 0. Plain-English Foundation\nUpdated theory.');
+  assert.equal(res.studySnapshot.newsDigest.length, 1);
+});
