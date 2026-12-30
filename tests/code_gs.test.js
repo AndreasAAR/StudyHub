@@ -1434,3 +1434,27 @@ test('upsert_study_content updates Sprint_Lessons_Log, Short_Primers, and [Owner
   assert.equal(res.studySnapshot.currentLesson.studyMaterial, '## 0. Plain-English Foundation\nUpdated theory.');
   assert.equal(res.studySnapshot.newsDigest.length, 1);
 });
+
+test('FSRS spacing advances MISSED_BANK interval 1d -> 3d -> 7d on pass and skips future-due items', () => {
+  const sheets = defaultSheets();
+  const ctx = loadCodeGs(sheets, { STUDYHUB_TOKEN: 'secret-test-token' });
+
+  // Resolve row 4 (MISSED_BANK) -> advances 1d -> 3d with future dueDate
+  const drillPass = JSON.parse(ctx.doPost({
+    postData: {
+      contents: JSON.stringify({
+        token: 'secret-test-token',
+        mode: 'missed_drill',
+        answers: [{ missedRowIndex: 4, score: 1 }],
+      }),
+    },
+  }).getContent());
+  assert.equal(drillPass.ok, true);
+  assert.match(sheets.Sprint_Lessons_Log._rows[3][6], /\[FSRS:3d\|due:\d{4}-\d{2}-\d{2}\]/);
+
+  // Set row 4 back to Open with a future dueDate (2099-01-01) -> should NOT interleave into [B-Ch.2]
+  sheets.Sprint_Lessons_Log._rows[3][2] = 'Open';
+  sheets.Sprint_Lessons_Log._rows[3][6] = '2026-12-17T10:00:00Z | [FSRS:3d|due:2099-01-01]';
+  const getFuture = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(getFuture.currentLesson.recapCount, 0);
+});

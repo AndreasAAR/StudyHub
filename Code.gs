@@ -572,9 +572,13 @@ function readSprintLessons_(ss, activeArc) {
       }
       const srcMatch = missedCode.match(/^MISSED_BANK:(\[[^\]]+\]|[^:]+):/i);
       const srcCode = srcMatch ? srcMatch[1] : '';
+      const rawFeedback = colFeedback >= 0 ? String(r[colFeedback] || '') : '';
+      const fsrs = parseFsrsMeta_(rawFeedback);
       qObj._missedRowIndex = i + 1;
       qObj._missedKey = missedCode;
       qObj._recapSourceCode = srcCode;
+      qObj._fsrsIntervalDays = fsrs.intervalDays;
+      qObj._fsrsDueDate = fsrs.dueDate;
       if (!qObj.resource_url && colRemediationUrl >= 0 && r[colRemediationUrl]) {
         qObj.resource_url = String(r[colRemediationUrl]).trim();
       }
@@ -592,7 +596,9 @@ function readSprintLessons_(ss, activeArc) {
           sourceCode: srcCode,
           status: bucket === 'exam' ? 'Exam_Queue' : (bucket === 'open' ? 'Open' : 'Resolved'),
           prompt: missedPrompt,
-          feedback: colFeedback >= 0 ? String(r[colFeedback] || '') : '',
+          feedback: rawFeedback,
+          intervalDays: fsrs.intervalDays,
+          dueDate: fsrs.dueDate,
         },
         qObj: qObj,
       };
@@ -746,8 +752,10 @@ function readSprintLessons_(ss, activeArc) {
     base.forEach(function (q) { seen[String(q.prompt || '').trim().toLowerCase()] = true; });
     let added = 0;
     const myCode = String(lessonItem.code || '').trim().toLowerCase();
+    const todayIsoNow = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
     for (let m = 0; m < missedBankQuestions.length && added < 2; m++) {
       const mq = missedBankQuestions[m];
+      if (mq._fsrsDueDate && mq._fsrsDueDate > todayIsoNow) continue;
       const src = String(mq._recapSourceCode || '').trim().toLowerCase();
       if (src && myCode && (src === myCode || myCode.indexOf(src) === 0)) continue;
       const pSig = String(mq.prompt || '').trim().toLowerCase();
@@ -860,8 +868,9 @@ function upsertMissedBankRow_(sheet, headers, opts) {
       if (colStatus >= 0) sheet.getRange(r + 1, colStatus + 1).setValue(nextSt);
       if (colQuiz >= 0 && opts.question) sheet.getRange(r + 1, colQuiz + 1).setValue(JSON.stringify(opts.question));
       if (colFeedback >= 0) {
+        const dueToday = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
         sheet.getRange(r + 1, colFeedback + 1).setValue(
-          opts.nowIso + (nextSt === 'Exam_Queue' ? ' | Repeat miss -> Queued for End-of-Arc Exam' : ' | Selected: ' + JSON.stringify(opts.selectedIds || []))
+          opts.nowIso + (nextSt === 'Exam_Queue' ? ' | Repeat miss -> Queued for End-of-Arc Exam' : ' | Selected: ' + JSON.stringify(opts.selectedIds || [])) + ' [FSRS:1d|due:' + dueToday + ']'
         );
       }
       return { added: false, escalated: nextSt === 'Exam_Queue' };
@@ -875,7 +884,10 @@ function upsertMissedBankRow_(sheet, headers, opts) {
   else if (headers.length > 1) row[1] = opts.prompt || '';
   if (colStatus >= 0) row[colStatus] = 'Open';
   if (colQuiz >= 0 && opts.question) row[colQuiz] = JSON.stringify(opts.question);
-  if (colFeedback >= 0) row[colFeedback] = opts.nowIso + ' | Selected: ' + JSON.stringify(opts.selectedIds || []);
+  if (colFeedback >= 0) {
+    const dueToday = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    row[colFeedback] = opts.nowIso + ' | Selected: ' + JSON.stringify(opts.selectedIds || []) + ' [FSRS:1d|due:' + dueToday + ']';
+  }
   sheet.appendRow(row);
   return { added: true, escalated: false };
 }
@@ -987,25 +999,59 @@ function writeSprintAttempt_(ss, info) {
   return { missedAdded: missedAdded, resolvedCount: resolvedCount, examQueued: examQueued };
 }
 
+function parseFsrsMeta_(feedbackStr) {
+  const m = String(feedbackStr || '').match(/\[FSRS:(\d+)d\|due:(\d{4}-\d{2}-\d{2})\]/i);
+  if (!m) return { intervalDays: 1, dueDate: '' };
+  return { intervalDays: Number(m[1]) || 1, dueDate: m[2] };
+}
+
+function nextFsrsInterval_(currDays, passed) {
+  if (!passed) return 1;
+  const d = Number(currDays) || 1;
+  if (d >= 7) return 14;
+  if (d >= 3) return 7;
+  return 3;
+}
+
+function addDaysIso_(isoDate, days) {
+  const base = isoDate && /^\d{4}-\d{2}-\d{2}$/.test(isoDate) ? new Date(isoDate + 'T12:00:00Z') : new Date();
+  const next = new Date(base.getTime() + (Number(days) || 0) * 86400000);
+  return next.toISOString().slice(0, 10);
+}
+
 function resolveMissedBankItems_(ss, answers, nowIso) {
   const sheet = getAllowedSheet_(ss, ALLOWED_TABS.SPRINT_LESSONS_LOG);
   if (!sheet) return { missedAdded: 0, resolvedCount: 0, examQueued: 0 };
-  const headers = sheet.getDataRange().getValues()[0];
+  const rows = sheet.getDataRange().getValues();
+  const headers = rows[0] || [];
   const colStatus = findCol_(headers, ['status', 'state']);
   const colFeedback = findCol_(headers, ['last_attempt_feedback_and_next_review', 'feedback', 'next_review']);
+  const todayIso = String(nowIso || '').slice(0, 10) || Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
 
   let resolvedCount = 0;
   let examQueued = 0;
   answers.forEach(function (a) {
     const rowIdx = Number(a.missedRowIndex) || 0;
     if (rowIdx < 2) return;
+    const prevFb = (colFeedback >= 0 && rows[rowIdx - 1]) ? String(rows[rowIdx - 1][colFeedback] || '') : '';
+    const fsrs = parseFsrsMeta_(prevFb);
     if (Number(a.score) >= 1) {
+      const nextDays = nextFsrsInterval_(fsrs.intervalDays, true);
+      const dueDate = addDaysIso_(todayIso, nextDays);
       if (colStatus >= 0) sheet.getRange(rowIdx, colStatus + 1).setValue('Resolved');
-      if (colFeedback >= 0) sheet.getRange(rowIdx, colFeedback + 1).setValue(nowIso + ' | Resolved in Drill');
+      if (colFeedback >= 0) {
+        sheet.getRange(rowIdx, colFeedback + 1).setValue(
+          nowIso + ' | Resolved in Drill [FSRS:' + nextDays + 'd|due:' + dueDate + ']'
+        );
+      }
       resolvedCount++;
     } else {
       if (colStatus >= 0) sheet.getRange(rowIdx, colStatus + 1).setValue('Exam_Queue');
-      if (colFeedback >= 0) sheet.getRange(rowIdx, colFeedback + 1).setValue(nowIso + ' | Failed recap -> Queued for End-of-Arc Exam');
+      if (colFeedback >= 0) {
+        sheet.getRange(rowIdx, colFeedback + 1).setValue(
+          nowIso + ' | Failed recap -> Queued for End-of-Arc Exam [FSRS:1d|due:' + todayIso + ']'
+        );
+      }
       examQueued++;
     }
   });
