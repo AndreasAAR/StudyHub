@@ -1,0 +1,23 @@
+name: StudyHub CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Run unit tests
+        run: node --test tests/code_gs.test.js
+      - name: Syntax-check scripts
+        run: |
+          node --check sw.js
+          node --check scripts/sync_study_content.mjs
+          cp Code.gs /tmp/code_gs_check.js && node --check /tmp/code_gs_check.js

@@ -1,20 +1,62 @@
-# StudyHub — Roadmap
+# StudyHub — Roadmap & Backlog
 
 ## Guiding Principle
-StudyHub is strictly a **personal learning app for concepts, books, and tools**. Study material may be inspired by general concepts and tools from the work tech stack, but internal project architecture, schemas, briefings, and employer/HSF specifics are permanently out of scope to eliminate exposure risk.
+StudyHub is strictly a **personal learning & workout app for concepts, books, and tools**. Study material may cover general open-source Data Engineering, Software, and Infrastructure topics, but internal employer/work schemas, briefings, and secrets are permanently out of scope.
 
-## Completed (V1)
-- [x] Thin Google Apps Script bridge (`Code.gs`) with fail-closed `STUDYHUB_TOKEN` auth and strict study-tab allowlist.
-- [x] Single-file mobile-first PWA (`index.html`) with Progress Header, Lesson Card, NotebookLM link, `audio_done` tracking, and `localStorage` offline sync queue.
-- [x] One-card-per-screen quiz supporting `single_select`, `multi_select` (shuffled options + exact-set grading), and `open_ended` self-graded rubric reveal (`>= 80%` pass threshold, 5–10 question sets).
-- [x] Automated unit test suite (`tests/code_gs.test.js`).
+---
 
-## Next
-- [ ] Publish `StudyHub` to GitHub Pages (`main` / root) and connect live `STUDYHUB_TOKEN` + `/exec` URL.
-- [ ] Add GitHub Actions CI workflow (`.github/workflows/test.yml`) to run `node --test tests/code_gs.test.js` on push/PR.
-- [ ] Optional: Dedicated `MISSED_BANK:` drill mode & `[B-Finisher]` / `[Px-Block.N]` exam gate UI.
+## Completed
+- [x] Google Apps Script bridge (`Code.gs`) with fail-closed `STUDYHUB_TOKEN` auth, strict tab allowlist, and `clasp` deploy script.
+- [x] Mobile-first PWA (`index.html`, `sw.js`) with Book/Theory, Projects, Tooling Primers, Tech News, Streak/Freezes, Duolingo/Khan/Cert checkoffs, and yellow/green tab status indicators.
+- [x] One-card-per-screen quiz (`single_select`, `multi_select`, `open_ended`), `MISSED_BANK:`, `[B-Finisher]` Exam Gate, and single persistent `[Weak-Spots]` Google Doc sync.
+- [x] ABA/BAB Workout Mode with superset grouping, 1-tap double progression, warm-up buttons, bodyweight guards, rest-day readiness banner, 14d sick pause, and 1/week rotating form check.
+- [x] Antigravity `StudyHub Daily Content` skill/automation + free-tier guarded `GEMINI_API_KEY` fallback (`3/day`).
+- [x] Automated `node:test` suite (`tests/code_gs.test.js`) + GitHub Actions CI (`.github/workflows/test.yml`).
+
+---
+
+## App Backlog (Prioritized by ROI)
+1. **Worked Examples & Warm-Up Friendly Material (`STUDYHUB_CONTRACT` `2026-12-30`):**
+   - [x] Require `## 0. Plain-English Foundation` + `## 1. Worked Example (Step-by-Step Trace)` in every lesson to reduce working-memory load before quizzing.
+   - [ ] Add a dedicated **Missed-Concept Warm-Up** section (friendly YouTube explainer + NotebookLM Comic/Audio prompt) directly inside `MISSED_BANK:` drills so missed topics get a gentle visual/story warm-up before re-testing.
+2. **Lightweight FSRS-Style Spacing on `MISSED_BANK:`:**
+   - [ ] Track `intervalDays` (`1d → 3d → 7d → 14d`) per missed item so cards resurface near optimal forgetting boundaries (Anki FSRS principle) instead of every single session.
+3. **5-Item "Production Readiness" Checklist on Project Sprints (`[BP-D.*]` / `[TP-D.*]`):**
+   - [ ] Require checking off **Idempotent · Automated Tests/Contracts · Error/Rate-Limit Handling · Scheduled/Logged · Architecture Write-Up ("Messy Middle")** before completing a Project Sprint milestone.
+
+---
+
+## Curriculum & Book Queue Backlog
+1. **Current Book:** Chip Huyen — *AI Engineering* (2025) → Project Sprint (`[BP-D.*]`).
+2. **High-Priority IT & DE Theory Sprint (`[P1-D.*]` — 2nd-pass spaced review on top priorities):**
+   - Context Engineering & Data Contracts (semantic layers, `dbt` contracts/freshness tests, PR review of AI-generated SQL).
+   - Apache Iceberg internals (snapshots, compaction, REST catalog / Lakekeeper, schema evolution).
+   - OpenShift / Kubernetes for DE (pods, jobs/CronJobs, RBAC, ConfigMaps/Secrets, debugging).
+3. **Upcoming Dense Books (broken down with Plain-English Foundation + Worked Examples + Quizzes):**
+   - *Fundamentals of Data Engineering* (Joe Reis & Matt Housley)
+   - *Data Engineering Design Patterns* (Bartosz Konieczny)
+   - *The Data Warehouse Toolkit* (Ralph Kimball — Dimensional Modeling)
+   - *Software Design Patterns* (core architectural & OOP/system patterns)
+   - *O'Reilly Semantic Engineering / Semantic Layer* book
+4. **Certifications (Sequential, Focused Blocks):**
+   - *Now (light pass):* DeepLearning.AI Agentic AI (focus on harness/eval patterns).
+   - *Dedicated 1-month sprint later:* **dbt Analytics Engineering Certification** (proctored).
+   - *Planned after dbt:* **CNCF CKAD** (hands-on Kubernetes/OpenShift).
+
+---
+
+## Hiring-Ready Project Ideas & Hardware/Account Enablers
+
+| Project Idea | Skills Demonstrated | Enablers / Hardware Warnings |
+|---|---|---|
+| **1. Sovereign Mini-Lakehouse (`API → DuckDB/Iceberg → dbt → FastAPI`)** | Real paginated API ingestion, idempotency, Iceberg snapshots, `dbt` data contracts & freshness tests, `pytest` | **100% Free locally** on your Windows PC (Python + DuckDB + MinIO/local S3 via Docker/Podman). No cloud card needed. |
+| **2. OpenShift / K8s Data Job Runner** | Containerized `dbt`/Python CronJobs, Secrets/RBAC, readiness probes, structured failure alerts | **Free locally** with **Podman/Kind/k3d** (needs ~4–6 GB free RAM), or **Red Hat Developer Sandbox** (free 30-day renewable OpenShift cluster). |
+| **3. Semantic Layer + Guarded NL-to-SQL Eval Harness** | Metric definitions (MetricFlow/YAML), LLM regression evals on golden test queries, zero-trust read-only SQL sandbox | **Free** with local DuckDB + existing free `GEMINI_API_KEY` (3–10 eval queries/run). |
+| **4. CDC / Cache-Invalidation Demo (`Postgres → Redis → GraphQL/API`)** | Scoped Redis version keys (`org:id:ver`), TTL + write-through invalidation, load/latency benchmark | **100% Free locally** via Docker Compose (`postgres` + `redis`). Optional: ~50 SEK/mo EU VPS (Hetzner) only if you want a live public URL. |
+
+---
 
 ## Explicit Non-Goals
-- No work briefings, employer/project specifics, or work-related tabs.
-- No runtime LLM grading or TTS/MP3 pipeline in this repo.
+- No work briefings, employer/project specifics, or internal schemas in this repo.
+- No runtime LLM grading on `open_ended` questions (save free-tier API calls for missing lessons/primers).
 - No secrets, tokens, or deployment URLs committed to Git.

@@ -278,7 +278,7 @@ function dispatchPost_(ss, payload, now, todayIso) {
       const untilIso = Utilities.formatDate(until, Session.getScriptTimeZone(), 'yyyy-MM-dd');
       props.setProperty('WORKOUT_PAUSED_UNTIL', untilIso);
     } else {
-      props.setProperty('WORKOUT_PAUSED_UNTIL', '');
+      props.deleteProperty('WORKOUT_PAUSED_UNTIL');
     }
     const workout = readWorkoutState_(ss);
     return { ok: true, workout: workout, savedAt: now.toISOString() };
@@ -1263,7 +1263,7 @@ function updateStreakGoals_(ss, opts) {
           if (!hasFormula) {
             daysCell.setValue(Math.max(0, current - 1));
           }
-          props.setProperty('DUOLINGO_LAST_DATE', '');
+          props.deleteProperty('DUOLINGO_LAST_DATE');
         }
       } else {
         sheet.getRange(i + 1, 3).setValue(opts.duolingoDone ? 'TRUE' : 'FALSE');
@@ -1870,7 +1870,7 @@ function isDate_(val) {
  * `Study_Material`), and `Gemini_Updated_Data` keys exist deterministically.
  */
 const STUDYHUB_CONTRACT = {
-  version: '2026-12-28-b',
+  version: '2026-12-30',
   tabs: {
     Sprint_Lessons_Log: 'Lesson_Code ([B-Ch.N], [B-Ext.1], [B-Finisher], [BP-D.N], [P1-D.N], [TP-D.N]), Title, Study_Material (1500-2500w Markdown), Status (Pending|Passed|Done|Open|Exam_Queue|Resolved), Audio_Done, Quiz_Questions (5-10 JSON: single_select, multi_select, open_ended with rubric), Remediation_URL',
     Short_Primers: 'Primer_Code ([Primer-N]), Title, Summary, Study_Material (Markdown+Mermaid, zero internal/work project specifics), Status (Pending|Passed|Done), Quiz_Questions (5-10 JSON)',
@@ -1886,7 +1886,7 @@ const STUDYHUB_CONTRACT = {
     'Quiz_Questions must always be a valid JSON array of 5 or 10 items (never plain-text numbered lists). Use plain, direct language: 60% clear conceptual "why / what happens if" questions and 40% concrete scenarios. NEVER use technical terms or acronyms in a quiz unless they were explicitly defined in plain English inside that lesson\'s Study_Material.',
     'Chunked visuals: Place 2-3 small, focused ```mermaid diagrams (3-7 nodes each) directly inside the sections they explain, rather than one large graph.',
     'Synthesis: End Study_Material with 1 concise integration ```mermaid diagram (when modules connect) OR a decision-tree ```mermaid flowchart / comparison table (when contrasting alternatives).',
-    'Pedagogic clarity: Start EVERY Study_Material with "## 0. Plain-English Foundation" (250-350w zero-jargon intuition + everyday analogy + a 1-line "Terms you\'ll see" bullet list defining every key term/acronym in plain English before the deep dive). Assume smart systems curiosity, NOT prior mastery of domain jargon.',
+    'Pedagogic clarity: Start EVERY Study_Material with "## 0. Plain-English Foundation" (250-350w zero-jargon intuition + everyday analogy + a 1-line "Terms you\'ll see" bullet list defining every key term/acronym) followed by "## 1. Worked Example (Step-by-Step Trace)" (1 concrete end-to-end walkthrough before abstract rules) to minimize working-memory load. Assume smart systems curiosity, NOT prior mastery of domain jargon.',
     'Media curation: For Study_Media_Recommendations and Primer_Media_Recommendations, prioritize Zachary Huang and similar visual/animated whiteboard & system-diagram educators (e.g., Zachary Huang, ByteByteGo, Hussein Nasser, ArjanCodes, 3Blue1Brown). Strictly exclude founder-hype, career-bio, or circle-jerk interview podcasts.',
     'NotebookLM URLs: Write active notebook URLs into Pillar_Notebook_URLs, Primer_Notebook_URL, and News_Notebook_URL in Gemini_Updated_Data (or NotebookLM_URL per row).',
     'Start NotebookLM source docs with "# TITLE: [<Lesson_Code>] Weak Spots — <Topic>".',
@@ -2136,6 +2136,11 @@ function upsertStudyContent_(ss, payload, todayIso) {
     const gSheet = getAllowedSheet_(ss, ALLOWED_TABS.GEMINI_UPDATED_DATA);
     if (gSheet) {
       const rows = gSheet.getDataRange().getValues();
+      const headers = rows[0] || [];
+      const colName = findExactCol_(headers, ['name', 'key']);
+      const colComments = findExactCol_(headers, ['comments', 'value']);
+      const colDate = findExactCol_(headers, ['date']);
+      const isTabularLog = colName > 0 && colComments >= 0;
       const allowedKeys = [
         'Study_Media_Recommendations',
         'Primer_Media_Recommendations',
@@ -2149,17 +2154,46 @@ function upsertStudyContent_(ss, payload, todayIso) {
         if (allowedKeys.indexOf(k) === -1) return;
         const rawVal = payload.geminiKeys[k];
         const valStr = typeof rawVal === 'string' ? rawVal : JSON.stringify(rawVal);
-        let foundRow = -1;
-        for (let r = 0; r < rows.length; r++) {
-          if (String(rows[r][0] || '').trim() === k) {
-            foundRow = r + 1;
-            break;
+        if (isTabularLog) {
+          let foundRow = -1;
+          let bestDate = '';
+          for (let r = 1; r < rows.length; r++) {
+            const rowJoined = rows[r].map(function (c) { return String(c || ''); }).join(' | ');
+            if (rowJoined.indexOf('[Owner: Standard_Study]') === -1) continue;
+            if (String(rows[r][colName] || '').trim() === k) {
+              const dk = colDate >= 0 ? parseDateOrderKey_(rows[r][colDate]) : '';
+              if (foundRow === -1 || !bestDate || (dk && dk >= bestDate)) {
+                foundRow = r + 1;
+                bestDate = dk;
+              }
+            }
           }
-        }
-        if (foundRow >= 1) {
-          gSheet.getRange(foundRow, 2).setValue(valStr);
+          const taggedVal = '[Owner: Standard_Study] ' + valStr;
+          if (foundRow >= 2) {
+            gSheet.getRange(foundRow, colComments + 1).setValue(taggedVal);
+            if (colDate >= 0 && todayIso) {
+              gSheet.getRange(foundRow, colDate + 1).setValue(todayIso);
+            }
+          } else {
+            const newRow = new Array(Math.max(headers.length, colComments + 1, colName + 1)).fill('');
+            newRow[colName] = k;
+            newRow[colComments] = taggedVal;
+            if (colDate >= 0 && todayIso) newRow[colDate] = todayIso;
+            gSheet.appendRow(newRow);
+          }
         } else {
-          gSheet.appendRow([k, valStr, '[Owner: Standard_Study]']);
+          let foundRow = -1;
+          for (let r = 0; r < rows.length; r++) {
+            if (String(rows[r][0] || '').trim() === k) {
+              foundRow = r + 1;
+              break;
+            }
+          }
+          if (foundRow >= 1) {
+            gSheet.getRange(foundRow, 2).setValue(valStr);
+          } else {
+            gSheet.appendRow([k, valStr, '[Owner: Standard_Study]']);
+          }
         }
         updated.push('Gemini_Updated_Data:' + k);
       });
@@ -2402,7 +2436,8 @@ function readWorkoutState_(ss) {
   const thisWeek = currentWeekKey_(now);
   const weekPatterns = readWeekPatterns_(props);
 
-  const pausedUntil = props.getProperty('WORKOUT_PAUSED_UNTIL') || '';
+  const rawPausedUntil = String(props.getProperty('WORKOUT_PAUSED_UNTIL') || '').trim();
+  const pausedUntil = /^\d{4}-\d{2}-\d{2}$/.test(rawPausedUntil) ? rawPausedUntil : '';
   const isPaused = Boolean(pausedUntil && pausedUntil >= todayIso);
   let streak = Number(props.getProperty('WORKOUT_STREAK')) || 0;
   const rawFreezes = props.getProperty('WORKOUT_FREEZES');
@@ -2751,7 +2786,7 @@ function logWorkoutSession_(ss, payload, now, todayIso) {
   }
 
   props.setProperty('WORKOUT_LAST_DATE', todayIso);
-  props.setProperty('WORKOUT_PAUSED_UNTIL', '');
+  props.deleteProperty('WORKOUT_PAUSED_UNTIL');
   return readWorkoutState_(ss);
 }
 
