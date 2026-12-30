@@ -1458,3 +1458,43 @@ test('FSRS spacing advances MISSED_BANK interval 1d -> 3d -> 7d on pass and skip
   const getFuture = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
   assert.equal(getFuture.currentLesson.recapCount, 0);
 });
+
+test('workout tracks lastLoggedReps, 3-session stall deloadSuggested, and deload note', () => {
+  const sheets = defaultSheets();
+  sheets.Workout_Log = createMockSheet([['Timestamp', 'Day', 'Exercises_JSON', 'Notes']]);
+  sheets.Workout_Plan = createMockSheet([
+    ['Day', 'Order', 'Exercise', 'Sets', 'Reps', 'Weight_kg', 'Step_kg', 'Notes'],
+    ['A', 1, 'Db romDeadlift', 3, 12, 14, 1, '3x8-15'],
+    ['A', 2, 'seat inc ohp', 3, 10, 12, 1, '3x8-15'],
+  ]);
+  sheets.Workout_History = createMockSheet([
+    ['Timestamp', 'Week', 'Day', 'Exercise', 'Sets_Done', 'Reps', 'Weight_kg', 'Delta_kg'],
+    ['2026-12-10T10:00:00Z', '2026-W50', 'A', 'Db romDeadlift', 3, 12, 14, 0],
+    ['2026-12-12T10:00:00Z', '2026-W50', 'A', 'Db romDeadlift', 3, 12, 14, 0],
+    ['2026-12-14T10:00:00Z', '2026-W51', 'A', 'Db romDeadlift', 3, 12, 14, 0],
+    ['2026-12-10T10:00:00Z', '2026-W50', 'A', 'seat inc ohp', 3, 10, 12, 0],
+    ['2026-12-12T10:00:00Z', '2026-W50', 'A', 'seat inc ohp', 3, 10, 12, 0],
+    ['2026-12-14T10:00:00Z', '2026-W51', 'A', 'seat inc ohp', 3, 10, 12, 0],
+  ]);
+  const ctx = loadCodeGs(sheets, { STUDYHUB_TOKEN: 'secret-test-token' });
+  const getRes = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(getRes.workout.exercisesA[0].lastLoggedReps, 12);
+  assert.equal(getRes.workout.exercisesA[0].stallCount, 3);
+  assert.equal(getRes.workout.deloadSuggested, true);
+  assert.deepEqual(getRes.workout.stalledExercises, ['Db romDeadlift', 'seat inc ohp']);
+
+  const finRes = JSON.parse(ctx.doPost({
+    postData: {
+      contents: JSON.stringify({
+        token: 'secret-test-token',
+        action: 'finish_workout',
+        day: 'A',
+        deload: true,
+        exercises: [{ rowIndex: 2, exercise: 'Db romDeadlift', sets: 2, reps: 12, weightKg: 14, done: true }],
+      }),
+    },
+  }).getContent());
+  assert.equal(finRes.ok, true);
+  const logRows = sheets.Workout_Log._rows;
+  assert.match(logRows[logRows.length - 1][3], /Deload \(2 sets\)/);
+});

@@ -1431,6 +1431,7 @@
             <button class="icon-btn" id="switchDayBtn" type="button" style="font-size:12px;padding:5px 9px;">Switch A/B</button>
             <button class="icon-btn" id="splitPatternBtn" type="button" style="font-size:12px;padding:5px 9px;" title="Toggle this week between ABA and BAB">Split: ABA</button>
             <button class="icon-btn" id="toggleDayDoneBtn" type="button" style="font-size:12px;padding:5px 9px;border-color:var(--success);color:#bbf7d0;">✓ Mark Day Done</button>
+            <button class="icon-btn" id="deloadToggleBtn" type="button" style="font-size:12px;padding:5px 9px;" title="Deload session: 2 sets per lift while keeping streak">🔋 Deload</button>
             <button class="icon-btn" id="sickPauseBtn" type="button" style="font-size:12px;padding:5px 9px;">🤒 I'm Sick (14d)</button>
           </div>
           <span class="pill accent hidden" id="workoutDraftPill" style="font-size:11px;padding:3px 8px;">💾 Saved locally</span>
@@ -1459,6 +1460,7 @@
 
       <div class="banner info hidden" id="workoutRestBanner"></div>
       <div class="banner warn hidden" id="workoutPausedBanner"></div>
+      <div class="banner warn hidden" id="workoutDeloadBanner"></div>
 
       <div class="banner info hidden" id="workoutWeekNotice">
         <span id="workoutWeekNoticeText"></span>
@@ -1513,20 +1515,21 @@
   <div class="rest-timer-dock hidden" id="restTimerDock" aria-label="Rest Timer">
     <div class="rest-timer-panel hidden" id="restTimerPanel">
       <div class="rest-timer-row">
-        <button class="rest-chip" type="button" data-rest-sec="90">1:30</button>
+        <button class="rest-chip" type="button" data-rest-sec="60">1:00</button>
+        <button class="rest-chip active" type="button" data-rest-sec="90">1:30</button>
         <button class="rest-chip" type="button" data-rest-sec="120">2:00</button>
-        <button class="rest-chip active" type="button" data-rest-sec="180">3:00</button>
       </div>
       <div class="rest-timer-row">
         <button class="rest-chip" type="button" id="restSub30Btn">-30s</button>
         <button class="rest-chip" type="button" id="restAdd30Btn">+30s</button>
+        <button class="rest-chip active" type="button" id="restAutoBtn" title="Auto-start timer when tapping a Set">Auto</button>
         <button class="rest-chip" type="button" id="restSoundBtn" title="Toggle end chime">🔔</button>
       </div>
     </div>
     <div class="rest-timer-pill" id="restTimerPill">
       <button class="rest-main-btn" id="restMainBtn" type="button" title="Tap to start or pause rest timer">
         <span id="restIcon">⏱</span>
-        <span id="restTimeDisplay">3:00</span>
+        <span id="restTimeDisplay">1:30</span>
       </button>
       <button class="rest-aux-btn" id="restResetBtn" type="button" title="Restart rest timer">↺</button>
       <button class="rest-aux-btn" id="restExpandBtn" type="button" title="Rest timer presets">▴</button>
@@ -1833,6 +1836,7 @@
         workoutExercises: [],
         workoutFormCheck: null,
         workoutKeysChecked: false,
+        workoutDeloadMode: false,
         data: null,
         audioDone: false,
         quizIndex: 0,
@@ -1858,6 +1862,7 @@
         switchDayBtn: document.getElementById('switchDayBtn'),
         splitPatternBtn: document.getElementById('splitPatternBtn'),
         toggleDayDoneBtn: document.getElementById('toggleDayDoneBtn'),
+        deloadToggleBtn: document.getElementById('deloadToggleBtn'),
         sickPauseBtn: document.getElementById('sickPauseBtn'),
         prevWeekBtn: document.getElementById('prevWeekBtn'),
         workoutWeekLabel: document.getElementById('workoutWeekLabel'),
@@ -1875,6 +1880,7 @@
         workoutLockToggleBtn: document.getElementById('workoutLockToggleBtn'),
         workoutRestBanner: document.getElementById('workoutRestBanner'),
         workoutPausedBanner: document.getElementById('workoutPausedBanner'),
+        workoutDeloadBanner: document.getElementById('workoutDeloadBanner'),
         workoutFormCheckCard: document.getElementById('workoutFormCheckCard'),
         formCheckCheckbox: document.getElementById('formCheckCheckbox'),
         formCheckLabel: document.getElementById('formCheckLabel'),
@@ -1900,6 +1906,7 @@
         restProgressFill: document.getElementById('restProgressFill'),
         restSub30Btn: document.getElementById('restSub30Btn'),
         restAdd30Btn: document.getElementById('restAdd30Btn'),
+        restAutoBtn: document.getElementById('restAutoBtn'),
         restSoundBtn: document.getElementById('restSoundBtn'),
         arcTitle: document.getElementById('arcTitle'),
         dayStatusPill: document.getElementById('dayStatusPill'),
@@ -2769,13 +2776,14 @@
         const saved = readJsonStorage(STORAGE_KEYS.REST_TIMER, null);
         const durationSec = (saved && Number(saved.durationSec) >= 30 && Number(saved.durationSec) <= 600)
           ? Number(saved.durationSec)
-          : 180;
+          : 90;
         const base = {
           durationSec: durationSec,
           status: (saved && saved.status) || 'idle',
           endAt: (saved && Number(saved.endAt)) || 0,
           remainingMs: (saved && Number(saved.remainingMs) >= 0) ? Number(saved.remainingMs) : durationSec * 1000,
           soundOn: saved && saved.soundOn !== undefined ? Boolean(saved.soundOn) : true,
+          autoStart: saved && saved.autoStart !== undefined ? Boolean(saved.autoStart) : true,
           intervalId: null,
           audioCtx: null,
         };
@@ -2793,6 +2801,7 @@
           endAt: restTimer.endAt,
           remainingMs: restTimer.remainingMs,
           soundOn: restTimer.soundOn,
+          autoStart: restTimer.autoStart,
         });
       }
 
@@ -2873,6 +2882,9 @@
           : (isWarn ? 'var(--warn)' : 'var(--accent)');
 
         el.restSoundBtn.textContent = restTimer.soundOn ? '🔔' : '🔕';
+        if (el.restAutoBtn) {
+          el.restAutoBtn.classList.toggle('active', Boolean(restTimer.autoStart));
+        }
         const presetBtns = el.restTimerPanel.querySelectorAll('[data-rest-sec]');
         presetBtns.forEach(function (btn) {
           btn.classList.toggle('active', Number(btn.dataset.restSec) === restTimer.durationSec);
@@ -3050,11 +3062,16 @@
         }
         const src = day === 'B' ? (w.exercisesB || []) : (w.exercisesA || []);
         const markAllDone = Boolean(savedSession);
+        const isDeload = Boolean(state.workoutDeloadMode) && !savedSession;
         return src.map(function (ex) {
-          const count = Math.max(1, Number(ex.sets) || 3);
+          const baseCount = Math.max(1, Number(ex.sets) || 3);
+          const count = isDeload ? Math.max(1, Math.min(2, baseCount)) : baseCount;
           return Object.assign({}, ex, {
+            sets: count,
+            baseSets: baseCount,
             done: markAllDone,
             warmupDone: markAllDone,
+            effort: '',
             progChoice: markAllDone ? 'keep' : '',
             progLabel: '',
             progBase: null,
@@ -3609,6 +3626,26 @@
           el.workoutPausedBanner.classList.add('hidden');
         }
 
+        if (el.deloadToggleBtn) {
+          el.deloadToggleBtn.disabled = !isCurrentWeek || viewingDone;
+          el.deloadToggleBtn.textContent = state.workoutDeloadMode ? '🔋 Deload: ON (2 sets)' : '🔋 Deload';
+          el.deloadToggleBtn.style.borderColor = state.workoutDeloadMode ? 'var(--warn)' : '';
+          el.deloadToggleBtn.style.color = state.workoutDeloadMode ? '#fde68a' : '';
+        }
+        if (el.workoutDeloadBanner) {
+          if (!w.isPaused && isCurrentWeek && !viewingDone && (w.deloadSuggested || state.workoutDeloadMode)) {
+            const stalled = Array.isArray(w.stalledExercises) && w.stalledExercises.length
+              ? ('Stalled 3+ sessions: ' + w.stalledExercises.slice(0, 3).join(', ') + '. ')
+              : '';
+            el.workoutDeloadBanner.textContent = state.workoutDeloadMode
+              ? '🔋 Deload Active (2 sets/lift) — recover joints & fatigue while keeping your streak intact.'
+              : ('🔋 Deload Suggested: ' + stalled + 'Tap "🔋 Deload" above to run 2 sets/lift today.');
+            el.workoutDeloadBanner.classList.remove('hidden');
+          } else {
+            el.workoutDeloadBanner.classList.add('hidden');
+          }
+        }
+
         renderFormCheckCard();
         renderKeysCheckCard();
         el.formCheckCheckbox.disabled = isLocked;
@@ -3921,6 +3958,13 @@
             });
             hintsRow.appendChild(warmupBtn);
           }
+          if (ex.lastLoggedReps && ex.lastLoggedWeightKg !== undefined) {
+            const lastPill = document.createElement('span');
+            lastPill.className = 'pill';
+            lastPill.style.cssText = 'font-size:11px;padding:2px 7px;color:var(--muted);';
+            lastPill.textContent = 'Last: ' + ex.lastLoggedReps + 'r @ ' + ex.lastLoggedWeightKg + ' kg';
+            hintsRow.appendChild(lastPill);
+          }
           card.appendChild(hintsRow);
 
           const stats = document.createElement('div');
@@ -4081,12 +4125,64 @@
                 resetProgressionIfNeeded(ex);
               }
               ex.done = nowDone;
+              if (ex.setChecks[s] && restTimer.autoStart && !nowDone) {
+                startRestTimer(restTimer.durationSec * 1000);
+              }
               saveWorkoutDraft();
               renderWorkoutView();
             });
             setsRow.appendChild(sb);
           }
           card.appendChild(setsRow);
+
+          if (!isLocked && !isCardLocked) {
+            const effortRow = document.createElement('div');
+            effortRow.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:2px;';
+            const effortChoices = [
+              { id: 'easy', label: '⚡ Easy' },
+              { id: 'hard', label: '💪 Hard' },
+              { id: 'failed', label: '⚠️ Failed' },
+            ];
+            effortChoices.forEach(function (ef) {
+              const eb = document.createElement('button');
+              eb.type = 'button';
+              eb.className = 'icon-btn';
+              const isSel = ex.effort === ef.id;
+              eb.style.cssText = 'font-size:11px;padding:3px 8px;' + (isSel
+                ? (ef.id === 'failed'
+                  ? 'border-color:var(--danger);color:#fecaca;background:rgba(239,68,68,0.16);'
+                  : (ef.id === 'easy'
+                    ? 'border-color:var(--success);color:#bbf7d0;background:rgba(34,197,94,0.16);'
+                    : 'border-color:var(--accent);color:#bae6fd;background:rgba(56,189,248,0.16);'))
+                : 'opacity:0.8;');
+              eb.textContent = ef.label;
+              eb.addEventListener('click', function (ev) {
+                ev.stopPropagation();
+                state.activeWorkoutPairIdx = pairIdx;
+                ex.effort = (ex.effort === ef.id) ? '' : ef.id;
+                saveWorkoutDraft();
+                renderWorkoutView();
+              });
+              effortRow.appendChild(eb);
+            });
+            if (ex.effort === 'failed' && ex.reps > 1) {
+              const salvageBtn = document.createElement('button');
+              salvageBtn.type = 'button';
+              salvageBtn.className = 'icon-btn';
+              salvageBtn.style.cssText = 'font-size:11px;padding:3px 8px;border-color:var(--warn);color:#fde68a;';
+              salvageBtn.textContent = '⬇ −1 rep now (' + (ex.reps - 1) + 'r)';
+              salvageBtn.title = 'Drop target reps by 1 immediately to salvage remaining sets';
+              salvageBtn.addEventListener('click', function (ev) {
+                ev.stopPropagation();
+                state.activeWorkoutPairIdx = pairIdx;
+                ex.reps = Math.max(1, Number(ex.reps) - 1);
+                saveWorkoutDraft();
+                renderWorkoutView();
+              });
+              effortRow.appendChild(salvageBtn);
+            }
+            card.appendChild(effortRow);
+          }
 
           // Normalized Next-Session Progression Section (same 2×2 layout on EVERY exercise card:
           // Left = Down / Too heavy, Right = Up / Too easy; Top = Reps, Bottom = Weight kg)
@@ -4122,12 +4218,12 @@
                 : ('✓ Logged: ' + ex.reps + 'r @ ' + ex.weightKg + ' kg');
               doneRow.appendChild(summaryTxt);
               card.appendChild(doneRow);
-            } else {
+            } else if (ex.done) {
               const setsReady = Boolean(ex.done);
               const baseReps = Math.max(1, Number(ex.reps) || minRep);
               const baseKg = Math.max(0, Number(ex.weightKg) || 0);
               const progBox = document.createElement('div');
-              progBox.className = 'prog-step-box' + (setsReady ? '' : ' pending-sets');
+              progBox.className = 'prog-step-box';
 
               const progTitle = document.createElement('div');
               progTitle.className = 'prog-step-title';
@@ -4215,7 +4311,7 @@
                 },
                 {
                   id: 'kg_up',
-                  cls: 'prog-btn kg-up' + (setsReady && rollsUpKg ? ' recommended' : ''),
+                  cls: 'prog-btn kg-up' + (setsReady && rollsUpKg && ex.effort !== 'hard' && ex.effort !== 'failed' ? ' recommended' : ''),
                   text: '⬆ +' + stepKg + 'kg → ' + minRep + 'r',
                   title: baseKg > 0 ? ('Too easy: step up to ' + higherKg + ' kg & reset reps to ' + minRep) : 'Bodyweight (0 kg) — use +1 rep or type weight',
                   disabled: !setsReady || isCardLocked || baseKg <= 0,
@@ -4223,12 +4319,23 @@
                   nextKg: higherKg,
                   label: '+' + stepKg + 'kg → ' + minRep + 'r (' + higherKg + ' kg)',
                 },
+                {
+                  id: 'keep',
+                  cls: 'prog-btn' + (setsReady && (ex.effort === 'hard' || ex.effort === 'failed') ? ' recommended' : ''),
+                  text: '= Keep Same (' + baseReps + 'r @ ' + baseKg + ' kg)',
+                  title: 'Consolidate: repeat exact same reps & weight next session',
+                  disabled: !setsReady || isCardLocked,
+                  nextReps: baseReps,
+                  nextKg: baseKg,
+                  label: 'Keep ' + baseReps + 'r @ ' + baseKg + ' kg',
+                },
               ];
 
               options.forEach(function (opt) {
                 const b = document.createElement('button');
                 b.type = 'button';
                 b.className = opt.cls;
+                if (opt.id === 'keep') b.style.gridColumn = '1 / -1';
                 b.textContent = opt.text;
                 b.title = opt.title;
                 if (opt.disabled) b.disabled = true;
@@ -5952,6 +6059,22 @@
         saveRestTimerState();
         renderRestTimer();
       });
+      if (el.restAutoBtn) {
+        el.restAutoBtn.addEventListener('click', function () {
+          restTimer.autoStart = !restTimer.autoStart;
+          saveRestTimerState();
+          renderRestTimer();
+        });
+      }
+      if (el.deloadToggleBtn) {
+        el.deloadToggleBtn.addEventListener('click', function () {
+          const w = (state.data && state.data.workout) || {};
+          state.workoutDeloadMode = !state.workoutDeloadMode;
+          state.workoutExercises = hydrateExercisesForSlot(w, state.workoutDay, null);
+          saveWorkoutDraft();
+          renderWorkoutView();
+        });
+      }
       el.restTimerPanel.querySelectorAll('[data-rest-sec]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           restTimer.durationSec = Number(btn.dataset.restSec) || 180;
@@ -6024,7 +6147,9 @@
           day: state.workoutDay,
           exercises: preparedExercises,
           formCheck: fc,
+          deload: Boolean(state.workoutDeloadMode),
         };
+        state.workoutDeloadMode = false;
         if (fc && fc.filmed && fc.exercise) {
           const localFc = readJsonStorage(STORAGE_KEYS.FORM_CHECKS, {});
           localFc[fc.exercise] = todayKey();

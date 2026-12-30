@@ -2611,24 +2611,36 @@ function readWorkoutState_(ss) {
     for (let i = 1; i < hRows.length; i++) {
       const exName = String(hRows[i][3] || '').trim();
       if (exName) {
+        const wKg = Number(hRows[i][6]) || 0;
+        const rNum = Number(hRows[i][5]) || 0;
+        const prev = lastDeltaByExercise[exName];
+        const sameAsPrev = prev && prev.lastWeightKg === wKg && prev.lastReps === rNum;
         lastDeltaByExercise[exName] = {
-          lastWeightKg: Number(hRows[i][6]) || 0,
-          lastReps: Number(hRows[i][5]) || 0,
+          lastWeightKg: wKg,
+          lastReps: rNum,
           deltaKg: Number(hRows[i][7]) || 0,
+          sameCount: sameAsPrev ? (prev.sameCount + 1) : 1,
         };
       }
     }
   }
 
+  const stalledExercises = [];
   [exercisesA, exercisesB].forEach(function (list) {
     list.forEach(function (item) {
       const hist = lastDeltaByExercise[item.exercise];
       if (hist) {
         item.lastDeltaKg = hist.deltaKg;
         item.lastLoggedWeightKg = hist.lastWeightKg;
+        item.lastLoggedReps = hist.lastReps;
+        item.stallCount = hist.sameCount || 1;
+        if (hist.sameCount >= 3 && stalledExercises.indexOf(item.exercise) === -1) {
+          stalledExercises.push(item.exercise);
+        }
       }
     });
   });
+  const deloadSuggested = stalledExercises.length >= 2 || streak >= 6;
 
   // Chain week patterns chronologically from opposite of previous week's last logged day (zero A->A or B->B)
   const allWeekKeys = Object.keys(sessionsByWeek);
@@ -2701,6 +2713,8 @@ function readWorkoutState_(ss) {
     pausedUntil: pausedUntil,
     isPaused: isPaused,
     formChecks: formChecks,
+    stalledExercises: stalledExercises,
+    deloadSuggested: deloadSuggested,
     exercisesA: exercisesA,
     exercisesB: exercisesB,
   };
@@ -2726,9 +2740,11 @@ function logWorkoutSession_(ss, payload, now, todayIso) {
     ? String(formCheck.exercise).trim()
     : '';
   const baseNotes = String(payload.notes || '').trim();
-  const combinedNotes = formFilmedEx
-    ? (baseNotes ? (baseNotes + ' | Form filmed: ' + formFilmedEx) : ('Form filmed: ' + formFilmedEx))
-    : baseNotes;
+  const noteParts = [];
+  if (baseNotes) noteParts.push(baseNotes);
+  if (payload.deload) noteParts.push('Deload (2 sets)');
+  if (formFilmedEx) noteParts.push('Form filmed: ' + formFilmedEx);
+  const combinedNotes = noteParts.join(' | ');
 
   const logSheet = ensureWorkoutSheet_(ss, ALLOWED_TABS.WORKOUT_LOG, ['Timestamp', 'Day', 'Exercises_JSON', 'Notes']);
   if (logSheet) {

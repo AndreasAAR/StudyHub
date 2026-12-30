@@ -18,11 +18,13 @@ StudyHub is strictly a **personal learning & workout app for concepts, books, an
 ## App Backlog (Prioritized by ROI)
 1. **Worked Examples & Warm-Up Friendly Material (`STUDYHUB_CONTRACT` `2026-12-30`):**
    - [x] Require `## 0. Plain-English Foundation` + `## 1. Worked Example (Step-by-Step Trace)` in every lesson to reduce working-memory load before quizzing.
-   - [ ] Add a dedicated **Missed-Concept Warm-Up** section (friendly YouTube explainer + NotebookLM Comic/Audio prompt) directly inside `MISSED_BANK:` drills so missed topics get a gentle visual/story warm-up before re-testing.
+   - [x] Add a dedicated **Missed-Concept Warm-Up** section (friendly YouTube explainer + NotebookLM Comic/Audio prompt) directly inside `MISSED_BANK:` drills so missed topics get a gentle visual/story warm-up before re-testing.
 2. **Lightweight FSRS-Style Spacing on `MISSED_BANK:`:**
-   - [ ] Track `intervalDays` (`1d → 3d → 7d → 14d`) per missed item so cards resurface near optimal forgetting boundaries (Anki FSRS principle) instead of every single session.
+   - [x] Track `intervalDays` (`1d → 3d → 7d → 14d`) per missed item so cards resurface near optimal forgetting boundaries (Anki FSRS principle) instead of every single session.
 3. **5-Item "Production Readiness" Checklist on Project Sprints (`[BP-D.*]` / `[TP-D.*]`):**
-   - [ ] Require checking off **Idempotent · Automated Tests/Contracts · Error/Rate-Limit Handling · Scheduled/Logged · Architecture Write-Up ("Messy Middle")** before completing a Project Sprint milestone.
+   - [x] Require checking off **Idempotent · Automated Tests/Contracts · Error/Rate-Limit Handling · Scheduled/Logged · Architecture Write-Up ("Messy Middle")** before completing a Project Sprint milestone.
+4. **Parsons Problems / Code-Ordering & Use-Case Quiz Type (Pinned):**
+   - [ ] Add a `parsons_order` / code-ordering question type (scrambled lines `A–E` to order + "why does line X order matter?") alongside use-case / worked-code quizzes so coding & DE concepts feel more engaging than pure ABCD multiple-choice.
 
 ---
 
