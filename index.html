@@ -562,6 +562,13 @@
       background: rgba(56, 189, 248, 0.1);
       color: #bae6fd;
     }
+    .set-pill.slot-locked {
+      border-style: dashed;
+      border-color: rgba(148, 163, 184, 0.35);
+      background: rgba(15, 23, 42, 0.55);
+      color: var(--muted);
+      opacity: 0.8;
+    }
     .set-pill:disabled, .icon-btn:disabled {
       opacity: 0.55;
       cursor: not-allowed;
@@ -699,6 +706,13 @@
     .superset-box.superset-gated .superset-box-status {
       color: #fde68a;
     }
+    .superset-box.superset-upcoming-locked {
+      opacity: 0.68;
+      border-style: dashed;
+    }
+    .superset-box.superset-upcoming-locked .superset-box-status {
+      color: var(--muted);
+    }
     .superset-box.superset-active {
       border: 2px solid #facc15 !important;
       background: linear-gradient(180deg, rgba(250, 204, 21, 0.13), rgba(15, 23, 42, 0.88));
@@ -811,6 +825,19 @@
       font-size: 12px;
       font-weight: 700;
       color: #bbf7d0;
+    }
+    .prog-locked-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
     }
     .prog-undo-btn {
       background: rgba(11, 17, 32, 0.55);
@@ -1458,7 +1485,10 @@
         <div class="set-pills" id="workoutWeekStrip" style="padding-top:2px;"></div>
       </header>
 
-      <div class="banner info hidden" id="workoutRestBanner"></div>
+      <div class="banner info hidden" id="workoutRestBanner">
+        <span id="workoutRestBannerText"></span>
+        <button class="icon-btn hidden" id="workoutRestBannerBtn" type="button" style="font-size:12px;padding:5px 9px;white-space:nowrap;"></button>
+      </div>
       <div class="banner warn hidden" id="workoutPausedBanner"></div>
       <div class="banner warn hidden" id="workoutDeloadBanner"></div>
 
@@ -1831,6 +1861,8 @@
         workoutSlotIdx: null,
         workoutViewWeekKey: '',
         workoutUnlockedKey: '',
+        workoutRestFinishersKey: '',
+        workoutSyncing: false,
         workoutEditingLogRow: null,
         activeWorkoutPairIdx: null,
         workoutExercises: [],
@@ -1879,6 +1911,8 @@
         workoutLockBannerText: document.getElementById('workoutLockBannerText'),
         workoutLockToggleBtn: document.getElementById('workoutLockToggleBtn'),
         workoutRestBanner: document.getElementById('workoutRestBanner'),
+        workoutRestBannerText: document.getElementById('workoutRestBannerText'),
+        workoutRestBannerBtn: document.getElementById('workoutRestBannerBtn'),
         workoutPausedBanner: document.getElementById('workoutPausedBanner'),
         workoutDeloadBanner: document.getElementById('workoutDeloadBanner'),
         workoutFormCheckCard: document.getElementById('workoutFormCheckCard'),
@@ -2130,15 +2164,27 @@
         return payload;
       }
 
+      async function fetchWithTimeout(url, options, timeoutMs) {
+        const ms = Number(timeoutMs) > 0 ? Number(timeoutMs) : 15000;
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timerId = ctrl ? setTimeout(function () { ctrl.abort(); }, ms) : null;
+        try {
+          const opts = ctrl ? Object.assign({}, options, { signal: ctrl.signal }) : options;
+          return await fetch(url, opts);
+        } finally {
+          if (timerId) clearTimeout(timerId);
+        }
+      }
+
       async function postToAppsScript(payload) {
         ensureClientOpId(payload);
         if (!state.apiUrl) return { ok: true, demo: true };
         const body = Object.assign({}, payload, { token: state.apiToken });
-        const res = await fetch(state.apiUrl, {
+        const res = await fetchWithTimeout(state.apiUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(body),
-        });
+        }, 15000);
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return res.json();
       }
@@ -2201,6 +2247,7 @@
         try {
           const remaining = [];
           let syncedCount = 0;
+          let droppedCount = 0;
           let workoutUpdated = false;
           let studyUpdated = false;
           for (let i = 0; i < queue.length; i++) {
@@ -2244,7 +2291,13 @@
                 }
               }
             } catch (_) {
-              remaining.push(queue[i]);
+              const item = Object.assign({}, queue[i]);
+              item._retries = (Number(item._retries) || 0) + 1;
+              if (item._retries <= 5) {
+                remaining.push(item);
+              } else {
+                droppedCount++;
+              }
             }
           }
           writeJsonStorage(STORAGE_KEYS.SYNC_QUEUE, remaining);
@@ -2267,7 +2320,9 @@
             }
           }
 
-          if (remaining.length === 0 && syncedCount > 0) {
+          if (droppedCount > 0) {
+            showBanner('Dropped ' + droppedCount + ' stuck sync item(s) after 5 failed retries.', 'warn');
+          } else if (remaining.length === 0 && syncedCount > 0) {
             showBanner('Synced ' + syncedCount + ' pending item(s) to Daily Routines Streaks.', 'success');
             return true;
           }
@@ -2413,7 +2468,7 @@
           if (state.apiToken) qp.push('token=' + encodeURIComponent(state.apiToken));
           qp.push('_ts=' + Date.now());
           const getUrl = state.apiUrl + sep + qp.join('&');
-          const res = await fetch(getUrl, { method: 'GET', cache: 'no-store' });
+          const res = await fetchWithTimeout(getUrl, { method: 'GET', cache: 'no-store' }, 15000);
           if (!res.ok) throw new Error('HTTP ' + res.status);
           const json = await res.json();
           if (!json.ok) throw new Error(json.error || 'Apps Script error');
@@ -2683,7 +2738,8 @@
         const weekObj = getActiveWorkoutWeek(w);
         const isCurrentWeek = !weekObj || Boolean(weekObj.isCurrentWeek);
         const viewingDone = Boolean(weekObj && isViewingFinishedSlot(weekObj));
-        if (!isCurrentWeek || viewingDone) {
+        const isLocked = isCurrentWorkoutLocked(weekObj);
+        if (!isCurrentWeek || viewingDone || isLocked) {
           el.workoutKeysCheckCard.classList.add('hidden');
           el.workoutKeysCheckCard.classList.remove('attention');
           return;
@@ -3021,13 +3077,87 @@
           state.workoutSlotIdx < sessions.length;
       }
 
+      function getUpcomingSlotBlock(w, weekObj, slotIdx, slotDay) {
+        if (!weekObj || !weekObj.isCurrentWeek) return null;
+        const sessions = Array.isArray(weekObj.sessions) ? weekObj.sessions : [];
+        const idx = (typeof slotIdx === 'number' && slotIdx >= 0) ? slotIdx : state.workoutSlotIdx;
+        if (typeof idx !== 'number' || idx < 0 || idx < sessions.length) return null;
+
+        const wk = w || {};
+        const wkStatus = getWorkoutDayStatus(wk);
+        const dayName = slotDay || state.workoutDay || 'A';
+
+        if (wkStatus.state === 'paused') {
+          return {
+            code: 'paused',
+            variant: 'warn',
+            shortTag: 'Sick Pause',
+            pairStatus: '🔒 Paused until ' + (wk.pausedUntil || 'resumed'),
+            bannerText: '🔒 Sick Pause active' + (wk.pausedUntil ? (' until ' + wk.pausedUntil) : '') + ' — upcoming workouts are blocked until you resume.',
+            btnText: '🔒 Sick Pause Active — Tap to Unlock Early',
+            confirmText: 'Sick Pause is active. Unlock Slot ' + (idx + 1) + ' (Workout ' + dayName + ') early anyway?',
+          };
+        }
+        if (wkStatus.state === 'done_today') {
+          return {
+            code: 'done_today',
+            variant: 'success',
+            shortTag: 'Done today',
+            pairStatus: '🔒 Already trained today · unlocks after rest',
+            bannerText: '🔒 Locked · Already trained today' + (wk.lastDate ? (' (' + wk.lastDate + ')') : '') + ' — Workout ' + dayName + ' unlocks after tomorrow’s rest day.',
+            btnText: '🔒 Already Trained Today — Tap to Unlock Early',
+            confirmText: 'You already trained today' + (wk.lastDate ? (' (' + wk.lastDate + ')') : '') + '. Unlock Slot ' + (idx + 1) + ' (Workout ' + dayName + ') early anyway?',
+          };
+        }
+        if (wkStatus.state === 'rest_finishers') {
+          const finCount = (wkStatus.finishers && wkStatus.finishers.count) || 1;
+          return {
+            code: 'rest_finishers',
+            variant: 'info',
+            shortTag: 'Rest day',
+            pairStatus: '😴 Rest day · unlocks tomorrow',
+            bannerText: '🔒 Rest Day · Trained yesterday' + (wk.lastDate ? (' (' + wk.lastDate + ')') : '') + ' — Workout ' + dayName + ' unlocks tomorrow (only yesterday’s ' + finCount + ' finisher' + (finCount === 1 ? '' : 's') + ' are open today).',
+            btnText: '🔒 Rest Day — Unlocks Tomorrow (Tap to Unlock Early)',
+            confirmText: 'Today is a rest day (trained yesterday). Unlock Slot ' + (idx + 1) + ' (Workout ' + dayName + ') early anyway?',
+          };
+        }
+        if (wkStatus.state === 'rest') {
+          return {
+            code: 'rest',
+            variant: 'info',
+            shortTag: 'Rest day',
+            pairStatus: '😴 Rest day · unlocks tomorrow',
+            bannerText: '🔒 Rest Day · Trained yesterday' + (wk.lastDate ? (' (' + wk.lastDate + ')') : '') + ' — Workout ' + dayName + ' unlocks tomorrow.',
+            btnText: '🔒 Rest Day — Unlocks Tomorrow (Tap to Unlock Early)',
+            confirmText: 'Today is a rest day (trained yesterday' + (wk.lastDate ? (', ' + wk.lastDate) : '') + '). Unlock Slot ' + (idx + 1) + ' (Workout ' + dayName + ') early anyway?',
+          };
+        }
+        if (idx > sessions.length) {
+          const nextNum = sessions.length + 1;
+          return {
+            code: 'future_slot',
+            variant: 'info',
+            shortTag: 'Locked',
+            pairStatus: '🔒 Finish Slot ' + nextNum + ' first',
+            bannerText: '🔒 Not Yet Unlocked · Finish Slot ' + nextNum + ' first before starting Slot ' + (idx + 1) + '.',
+            btnText: '🔒 Finish Slot ' + nextNum + ' First — Tap to Unlock Early',
+            confirmText: 'Slot ' + (idx + 1) + ' is ahead of Slot ' + nextNum + '. Unlock it early anyway?',
+          };
+        }
+        return null;
+      }
+
       function isCurrentWorkoutLocked(weekObj) {
         if (!weekObj) return false;
-        if (!isViewingFinishedSlot(weekObj)) {
-          return !weekObj.isCurrentWeek;
-        }
         const lockKey = getActiveSlotLockKey(weekObj, state.workoutSlotIdx);
-        return state.workoutUnlockedKey !== lockKey;
+        if (!isViewingFinishedSlot(weekObj)) {
+          if (!weekObj.isCurrentWeek) return true;
+          const w = state.data && state.data.workout;
+          const block = getUpcomingSlotBlock(w, weekObj, state.workoutSlotIdx, state.workoutDay);
+          if (!block) return false;
+          return state.workoutUnlockedKey !== lockKey;
+        }
+        return state.workoutUnlockedKey !== lockKey && state.workoutRestFinishersKey !== lockKey;
       }
 
       const WORKOUT_ZOOM_STEPS = [75, 85, 100, 115];
@@ -3051,11 +3181,12 @@
             const checks = Array.isArray(ex.setChecks) && ex.setChecks.length === count
               ? ex.setChecks.map(Boolean)
               : new Array(count).fill(Boolean(ex.done !== false));
+            const isExDone = ex.done !== undefined ? Boolean(ex.done) : checks.every(Boolean);
             return Object.assign({}, ex, {
               sets: count,
-              done: ex.done !== undefined ? Boolean(ex.done) : checks.every(Boolean),
-              warmupDone: ex.warmupDone !== undefined ? Boolean(ex.warmupDone) : Boolean(ex.done || checks.some(Boolean)),
-              progChoice: ex.progChoice || 'keep',
+              done: isExDone,
+              warmupDone: ex.warmupDone !== undefined ? Boolean(ex.warmupDone) : Boolean(isExDone || checks.some(Boolean)),
+              progChoice: ex.progChoice || (isExDone ? 'keep' : ''),
               setChecks: checks,
             });
           });
@@ -3082,8 +3213,10 @@
 
       function hasActiveWorkoutDraft(draft) {
         if (!draft || !Array.isArray(draft.exercises) || draft.exercises.length === 0 || !draft.day) return false;
-        const currentWk = state.data && state.data.workout && state.data.workout.currentWeekKey;
-        if (currentWk && draft.weekKey && draft.weekKey !== currentWk) return false;
+        if (!draft.isFinisherEdit) {
+          const currentWk = state.data && state.data.workout && state.data.workout.currentWeekKey;
+          if (currentWk && draft.weekKey && draft.weekKey !== currentWk) return false;
+        }
         const hasChecked = draft.exercises.some(function (ex) {
           return ex.done || (Array.isArray(ex.setChecks) && ex.setChecks.some(Boolean));
         }) || Boolean(draft.formCheck && draft.formCheck.filmed) || Boolean(draft.keysChecked);
@@ -3096,12 +3229,18 @@
         if (!el.workoutDraftPill) return;
         const w = state.data && state.data.workout;
         const weekObj = getActiveWorkoutWeek(w);
-        if (weekObj && (!weekObj.isCurrentWeek || isViewingFinishedSlot(weekObj))) {
+        const draft = readJsonStorage(STORAGE_KEYS.WORKOUT_DRAFT, null);
+        const inFinisherEdit = Boolean(
+          weekObj &&
+          isViewingFinishedSlot(weekObj) &&
+          state.workoutRestFinishersKey &&
+          state.workoutRestFinishersKey === getActiveSlotLockKey(weekObj, state.workoutSlotIdx)
+        );
+        if (weekObj && (!weekObj.isCurrentWeek || isViewingFinishedSlot(weekObj)) && !inFinisherEdit) {
           el.workoutDraftPill.classList.add('hidden');
           return;
         }
-        const draft = readJsonStorage(STORAGE_KEYS.WORKOUT_DRAFT, null);
-        const active = hasActiveWorkoutDraft(draft);
+        const active = hasActiveWorkoutDraft(draft) && (inFinisherEdit ? Boolean(draft && draft.isFinisherEdit) : Boolean(draft && !draft.isFinisherEdit));
         el.workoutDraftPill.classList.toggle('hidden', !active);
       }
 
@@ -3116,12 +3255,15 @@
 
         const maxSlotLen = Math.max(pattern.length, sessions.length, state.workoutSlotIdx === 3 ? 4 : 3);
         const draft = readJsonStorage(STORAGE_KEYS.WORKOUT_DRAFT, null);
-        if (!preferredDay && weekObj && weekObj.isCurrentWeek && !isViewingFinishedSlot(weekObj) && hasActiveWorkoutDraft(draft)) {
+        if (!preferredDay && weekObj && weekObj.isCurrentWeek && !isViewingFinishedSlot(weekObj) && hasActiveWorkoutDraft(draft) && !draft.isFinisherEdit) {
           state.workoutDay = draft.day;
           if (typeof draft.slotIdx === 'number' && draft.slotIdx >= sessions.length && draft.slotIdx < maxSlotLen) {
             state.workoutSlotIdx = draft.slotIdx;
           } else if (sessions.length < maxSlotLen) {
             state.workoutSlotIdx = sessions.length;
+          }
+          if (draft.unlockedEarly) {
+            state.workoutUnlockedKey = getActiveSlotLockKey(weekObj, state.workoutSlotIdx);
           }
           state.workoutEditingLogRow = null;
           state.workoutExercises = draft.exercises;
@@ -3133,6 +3275,35 @@
         }
         if (!hasActiveWorkoutDraft(draft)) {
           localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
+        }
+
+        // On a rest day with remaining last-2 finishers in the active week, auto-open them ready to complete
+        if (!preferredDay && weekObj && weekObj.isCurrentWeek && state.workoutSlotIdx === null) {
+          const wkStatus = getWorkoutDayStatus(w);
+          if (wkStatus.state === 'rest_finishers' && wkStatus.finishers && wkStatus.finishers.weekKey === weekObj.weekKey) {
+            const fin = wkStatus.finishers;
+            const savedSess = sessions[fin.slotIdx];
+            if (savedSess) {
+              state.workoutSlotIdx = fin.slotIdx;
+              state.workoutDay = savedSess.day;
+              state.workoutUnlockedKey = '';
+              state.workoutRestFinishersKey = getActiveSlotLockKey(weekObj, fin.slotIdx);
+              state.workoutEditingLogRow = savedSess.rowIndex || null;
+              if (hasActiveWorkoutDraft(draft) && draft.isFinisherEdit && draft.weekKey === weekObj.weekKey && draft.slotIdx === fin.slotIdx) {
+                state.workoutExercises = draft.exercises;
+              } else {
+                state.workoutExercises = hydrateExercisesForSlot(w, savedSess.day, savedSess);
+              }
+              state.workoutFormCheck = null;
+              state.workoutKeysChecked = false;
+              ensureWorkoutFormCheck(true);
+              updateWorkoutDraftPill();
+              return;
+            }
+          }
+          if (wkStatus.state === 'done_today' && sessions.length > 0) {
+            state.workoutSlotIdx = sessions.length - 1;
+          }
         }
 
         if (preferredDay === 'A' || preferredDay === 'B') {
@@ -3167,13 +3338,22 @@
       function saveWorkoutDraft() {
         const w = state.data && state.data.workout;
         const weekObj = getActiveWorkoutWeek(w);
-        if (weekObj && (!weekObj.isCurrentWeek || isViewingFinishedSlot(weekObj))) {
+        const lockKey = getActiveSlotLockKey(weekObj, state.workoutSlotIdx);
+        const inFinisherEdit = Boolean(
+          weekObj &&
+          isViewingFinishedSlot(weekObj) &&
+          state.workoutRestFinishersKey &&
+          state.workoutRestFinishersKey === lockKey
+        );
+        if ((weekObj && (!weekObj.isCurrentWeek || isViewingFinishedSlot(weekObj)) && !inFinisherEdit) || isCurrentWorkoutLocked(weekObj)) {
           return;
         }
         writeJsonStorage(STORAGE_KEYS.WORKOUT_DRAFT, {
-          weekKey: (w && w.currentWeekKey) || '',
+          weekKey: (weekObj && weekObj.weekKey) || (w && w.currentWeekKey) || '',
           day: state.workoutDay,
           slotIdx: state.workoutSlotIdx,
+          isFinisherEdit: inFinisherEdit,
+          unlockedEarly: Boolean(!inFinisherEdit && lockKey && state.workoutUnlockedKey === lockKey),
           exercises: state.workoutExercises,
           formCheck: state.workoutFormCheck,
           keysChecked: Boolean(state.workoutKeysChecked),
@@ -3292,6 +3472,45 @@
         writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
       }
 
+      function getRemainingRestDayFinishers(w) {
+        const wk = w || {};
+        const list = getWorkoutWeekList(wk);
+        let latest = null;
+        for (let wi = list.length - 1; wi >= 0; wi--) {
+          const wkItem = list[wi];
+          const sessArr = Array.isArray(wkItem.sessions) ? wkItem.sessions : [];
+          for (let si = sessArr.length - 1; si >= 0; si--) {
+            const s = sessArr[si];
+            if (!s || !s.date) continue;
+            if (!latest || s.date > latest.session.date || (s.date === latest.session.date && wi >= latest.wi && si > latest.si)) {
+              latest = { wi: wi, si: si, weekKey: wkItem.weekKey, session: s };
+            }
+          }
+        }
+        if (!latest) return null;
+        if (wk.lastDate && latest.session.date !== wk.lastDate) return null;
+        const exList = Array.isArray(latest.session.exercises) ? latest.session.exercises : [];
+        if (exList.length < 3) return null;
+        const finisherStartIdx = Math.max(0, exList.length - 2);
+        const earlierDone = exList.slice(0, finisherStartIdx).some(function (ex) {
+          return Boolean(ex && ex.done);
+        });
+        if (!earlierDone) return null;
+        const remaining = exList.slice(finisherStartIdx).filter(function (ex) {
+          return Boolean(ex && !ex.done);
+        });
+        if (!remaining.length) return null;
+        return {
+          count: remaining.length,
+          weekKey: latest.weekKey,
+          slotIdx: latest.si,
+          day: latest.session.day || 'A',
+          date: latest.session.date,
+          logRowIndex: latest.session.rowIndex || 0,
+          exerciseNames: remaining.map(function (ex) { return ex.exercise; }),
+        };
+      }
+
       function getWorkoutDayStatus(w) {
         const wk = w || {};
         const goal = Number(wk.weeklyGoal) || 3;
@@ -3309,20 +3528,51 @@
             diffDays = Math.round((todayMid - ld) / 86400000);
           }
         }
+        const finishers = getRemainingRestDayFinishers(wk);
 
         if (wk.isPaused) {
-          return { state: 'paused', diffDays: diffDays, nextDay: nextDay, sessionsCount: sessionsCount, goal: goal };
+          return { state: 'paused', diffDays: diffDays, nextDay: nextDay, sessionsCount: sessionsCount, goal: goal, finishers: finishers };
         }
         if (diffDays === 0) {
-          return { state: 'done_today', diffDays: 0, nextDay: nextDay, sessionsCount: sessionsCount, goal: goal };
+          return { state: 'done_today', diffDays: 0, nextDay: nextDay, sessionsCount: sessionsCount, goal: goal, finishers: finishers };
+        }
+        if (diffDays === 1 && finishers && finishers.count > 0) {
+          return { state: 'rest_finishers', diffDays: 1, nextDay: nextDay, sessionsCount: sessionsCount, goal: goal, finishers: finishers };
         }
         if (sessionsCount >= goal) {
-          return { state: 'week_done', diffDays: diffDays, nextDay: nextDay, sessionsCount: sessionsCount, goal: goal };
+          return { state: 'week_done', diffDays: diffDays, nextDay: nextDay, sessionsCount: sessionsCount, goal: goal, finishers: null };
         }
         if (diffDays === 1) {
-          return { state: 'rest', diffDays: 1, nextDay: nextDay, sessionsCount: sessionsCount, goal: goal };
+          return { state: 'rest', diffDays: 1, nextDay: nextDay, sessionsCount: sessionsCount, goal: goal, finishers: null };
         }
-        return { state: 'train', diffDays: diffDays, nextDay: nextDay, sessionsCount: sessionsCount, goal: goal };
+        return { state: 'train', diffDays: diffDays, nextDay: nextDay, sessionsCount: sessionsCount, goal: goal, finishers: null };
+      }
+
+      function openRestDayFinishers(fin) {
+        if (!fin || !state.data || !state.data.workout) return;
+        const w = state.data.workout;
+        const list = getWorkoutWeekList(w);
+        const targetWk = list.find(function (item) { return item.weekKey === fin.weekKey; });
+        if (!targetWk || !Array.isArray(targetWk.sessions) || !targetWk.sessions[fin.slotIdx]) return;
+        const savedSess = targetWk.sessions[fin.slotIdx];
+        state.workoutViewWeekKey = targetWk.isCurrentWeek ? '' : targetWk.weekKey;
+        state.workoutSlotIdx = fin.slotIdx;
+        state.workoutDay = savedSess.day;
+        state.workoutUnlockedKey = '';
+        state.workoutRestFinishersKey = getActiveSlotLockKey(targetWk, fin.slotIdx);
+        state.activeWorkoutPairIdx = null;
+        state.workoutEditingLogRow = savedSess.rowIndex || null;
+        const draft = readJsonStorage(STORAGE_KEYS.WORKOUT_DRAFT, null);
+        if (hasActiveWorkoutDraft(draft) && draft.isFinisherEdit && draft.weekKey === targetWk.weekKey && draft.slotIdx === fin.slotIdx) {
+          state.workoutExercises = draft.exercises;
+        } else {
+          state.workoutExercises = hydrateExercisesForSlot(w, savedSess.day, savedSess);
+        }
+        state.workoutFormCheck = null;
+        state.workoutKeysChecked = false;
+        ensureWorkoutFormCheck(true);
+        saveUiState();
+        renderWorkoutView();
       }
 
       function renderWorkoutView() {
@@ -3424,32 +3674,51 @@
         displayPattern.forEach(function (slotDay, idx) {
           const savedSession = idx < weekLogs.length ? weekLogs[idx] : null;
           const isDone = Boolean(savedSession);
+          const isFinisherSlot = Boolean(
+            isDone &&
+            wkStatus.state === 'rest_finishers' &&
+            wkStatus.finishers &&
+            wkStatus.finishers.weekKey === weekObj.weekKey &&
+            wkStatus.finishers.slotIdx === idx
+          );
           const isNextSlot = isCurrentWeek && !isDone && idx === weekLogs.length && idx < goal;
           const isTrainSlot = isNextSlot && wkStatus.state === 'train';
-          const isRestSlot = isNextSlot && wkStatus.state === 'rest';
+          const isRestSlot = isNextSlot && (wkStatus.state === 'rest' || wkStatus.state === 'rest_finishers');
           const targetDay = isDone ? savedSession.day : slotDay;
+          const slotBlock = (!isDone && isCurrentWeek) ? getUpcomingSlotBlock(w, weekObj, idx, targetDay) : null;
+          const isSlotUnlockedEarly = Boolean(slotBlock && state.workoutUnlockedKey === getActiveSlotLockKey(weekObj, idx));
+          const isSlotBlocked = Boolean(slotBlock && !isSlotUnlockedEarly);
           const pill = document.createElement('button');
           pill.type = 'button';
-          pill.className = 'set-pill' + (isDone ? ' done' : (isTrainSlot ? ' slot-train' : (isRestSlot ? ' slot-rest' : '')));
+          pill.className = 'set-pill' + (isFinisherSlot ? ' slot-train' : (isDone ? ' done' : (isTrainSlot ? ' slot-train' : (isRestSlot ? ' slot-rest' : (isSlotBlocked ? ' slot-locked' : '')))));
           pill.style.textAlign = 'center';
           if (idx === selectedIdx) {
-            pill.style.outline = isDone
-              ? '2px solid var(--success)'
-              : (isTrainSlot ? '2px solid var(--warn)' : '2px solid var(--accent)');
+            pill.style.outline = isFinisherSlot
+              ? '2px solid var(--warn)'
+              : (isDone ? '2px solid var(--success)' : (isTrainSlot ? '2px solid var(--warn)' : '2px solid var(--accent)'));
             pill.style.outlineOffset = '1px';
-            if (!isDone && !isTrainSlot && !isRestSlot) {
+            if (!isDone && !isTrainSlot && !isRestSlot && !isSlotBlocked) {
               pill.style.borderColor = 'var(--accent)';
               pill.style.color = 'var(--accent)';
             }
           }
           const doneTag = isDone && savedSession.date ? (' · ' + fmtShortDate(savedSession.date)) : '';
-          const statusSuffix = isTrainSlot ? ' · Today' : (isRestSlot ? ' · Tmrw' : '');
-          const prefix = isDone ? '✓ ' : (isTrainSlot ? '🔥 ' : (isRestSlot ? '😴 ' : (idx === 3 ? '+ ' : '')));
-          pill.textContent = prefix + (idx + 1) + ': ' + targetDay + doneTag + statusSuffix;
+          const statusSuffix = isFinisherSlot
+            ? (' · ' + wkStatus.finishers.count + ' left')
+            : (isTrainSlot ? ' · Today' : (isRestSlot ? ' · Tmrw' : ''));
+          const prefix = isFinisherSlot
+            ? '⚡ '
+            : (isDone ? '✓ ' : (isTrainSlot ? '🔥 ' : (isSlotBlocked ? '🔒 ' : (isRestSlot ? '😴 ' : (idx === 3 ? '+ ' : '')))));
+          pill.textContent = prefix + (idx + 1) + ': ' + targetDay + (isFinisherSlot ? '' : doneTag) + statusSuffix;
           pill.addEventListener('click', function () {
+            if (isFinisherSlot && wkStatus.finishers) {
+              openRestDayFinishers(wkStatus.finishers);
+              return;
+            }
             state.workoutSlotIdx = idx;
             state.workoutDay = targetDay;
             state.workoutUnlockedKey = '';
+            state.workoutRestFinishersKey = '';
             state.activeWorkoutPairIdx = null;
             state.workoutEditingLogRow = savedSession ? (savedSession.rowIndex || null) : null;
             if (!isDone && isCurrentWeek) {
@@ -3467,7 +3736,13 @@
 
         const viewingDone = isViewingFinishedSlot(weekObj);
         const isLocked = isCurrentWorkoutLocked(weekObj);
+        const activeLockKey = getActiveSlotLockKey(weekObj, state.workoutSlotIdx);
+        const isRestFinisherEdit = Boolean(viewingDone && activeLockKey && state.workoutRestFinishersKey === activeLockKey);
         const activeSession = viewingDone ? weekLogs[state.workoutSlotIdx] : null;
+        const upcomingBlock = (!viewingDone && isCurrentWeek)
+          ? getUpcomingSlotBlock(w, weekObj, state.workoutSlotIdx, state.workoutDay)
+          : null;
+        const isUpcomingLocked = Boolean(upcomingBlock && isLocked);
         const nextWkStart = lastWkDay ? (lastWkDay === 'A' ? 'B' : 'A') : (pattern[2] === 'A' ? 'B' : 'A');
         const nextWkSplit = nextWkStart === 'A' ? 'ABA' : 'BAB';
 
@@ -3483,6 +3758,7 @@
               state.workoutViewWeekKey = '';
               state.workoutSlotIdx = null;
               state.workoutUnlockedKey = '';
+              state.workoutRestFinishersKey = '';
               initWorkoutState();
               renderWorkoutView();
             };
@@ -3515,6 +3791,7 @@
                 state.workoutSlotIdx = 3;
                 state.workoutDay = bonusDay;
                 state.workoutUnlockedKey = '';
+                state.workoutRestFinishersKey = '';
                 state.workoutEditingLogRow = null;
                 localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
                 state.workoutExercises = hydrateExercisesForSlot(w, bonusDay, null);
@@ -3533,7 +3810,7 @@
           }
         }
 
-        // Finished-day lock banner
+        // Finished-day & upcoming-day lock banner
         if (el.workoutLockBanner) {
           if (viewingDone && activeSession) {
             const slotLabel = 'Slot ' + (state.workoutSlotIdx + 1) + ': ' + activeSession.day + (activeSession.date ? (' · ' + fmtShortDate(activeSession.date)) : '');
@@ -3541,10 +3818,24 @@
               el.workoutLockBanner.className = 'banner success';
               el.workoutLockBannerText.textContent = '🔒 Finished (' + slotLabel + ') — Exercises locked to preserve your logged day.';
               el.workoutLockToggleBtn.textContent = '🔓 Unlock to Edit';
+            } else if (isRestFinisherEdit) {
+              el.workoutLockBanner.className = 'banner warn';
+              el.workoutLockBannerText.textContent = '⚡ Rest-Day Finishers (' + slotLabel + ') — Last 2 exercises unlocked; heavy compounds stay resting.';
+              el.workoutLockToggleBtn.textContent = '🔓 Unlock All';
             } else {
               el.workoutLockBanner.className = 'banner warn';
               el.workoutLockBannerText.textContent = '🔓 Editing ' + slotLabel + ' — Save changes below when done.';
               el.workoutLockToggleBtn.textContent = '🔒 Lock';
+            }
+          } else if (upcomingBlock) {
+            if (isUpcomingLocked) {
+              el.workoutLockBanner.className = 'banner ' + (upcomingBlock.variant || 'info');
+              el.workoutLockBannerText.textContent = upcomingBlock.bannerText;
+              el.workoutLockToggleBtn.textContent = '🔓 Unlock Early';
+            } else {
+              el.workoutLockBanner.className = 'banner warn';
+              el.workoutLockBannerText.textContent = '🔓 Unlocked early (' + upcomingBlock.shortTag + ') — Tap Re-Lock to restore day/rest protection.';
+              el.workoutLockToggleBtn.textContent = '🔒 Re-Lock';
             }
           } else {
             el.workoutLockBanner.classList.add('hidden');
@@ -3553,7 +3844,7 @@
 
         // Header Mark Done / Unmark button + Switch A/B lock state
         if (el.switchDayBtn) {
-          el.switchDayBtn.disabled = !isCurrentWeek || viewingDone;
+          el.switchDayBtn.disabled = !isCurrentWeek || viewingDone || isUpcomingLocked;
         }
         if (el.toggleDayDoneBtn) {
           if (viewingDone) {
@@ -3566,6 +3857,11 @@
             el.toggleDayDoneBtn.textContent = '📅 Past Week';
             el.toggleDayDoneBtn.style.borderColor = '';
             el.toggleDayDoneBtn.style.color = '';
+          } else if (isUpcomingLocked) {
+            el.toggleDayDoneBtn.disabled = true;
+            el.toggleDayDoneBtn.textContent = '🔒 Locked';
+            el.toggleDayDoneBtn.style.borderColor = '';
+            el.toggleDayDoneBtn.style.color = '';
           } else {
             el.toggleDayDoneBtn.disabled = false;
             el.toggleDayDoneBtn.textContent = '✓ Mark ' + state.workoutDay + ' Done';
@@ -3574,12 +3870,16 @@
           }
         }
 
-        // Bottom primary action button adapts to locked / editing / unfinished / archive
+        // Bottom primary action button adapts to locked / editing / finishers / unfinished / archive
         if (el.finishWorkoutBtn) {
           if (viewingDone && isLocked) {
             el.finishWorkoutBtn.disabled = false;
             el.finishWorkoutBtn.className = 'btn btn-secondary';
             el.finishWorkoutBtn.textContent = '🔓 Unlock Slot ' + (state.workoutSlotIdx + 1) + ' to Edit';
+          } else if (viewingDone && isRestFinisherEdit) {
+            el.finishWorkoutBtn.disabled = false;
+            el.finishWorkoutBtn.className = 'btn btn-primary';
+            el.finishWorkoutBtn.textContent = '💾 Save Finishers (Slot ' + (state.workoutSlotIdx + 1) + ')';
           } else if (viewingDone && !isLocked) {
             el.finishWorkoutBtn.disabled = false;
             el.finishWorkoutBtn.className = 'btn btn-primary';
@@ -3588,32 +3888,88 @@
             el.finishWorkoutBtn.disabled = true;
             el.finishWorkoutBtn.className = 'btn btn-secondary';
             el.finishWorkoutBtn.textContent = 'Past Week — Switch to This Week to Train';
+          } else if (isUpcomingLocked && upcomingBlock) {
+            el.finishWorkoutBtn.disabled = false;
+            el.finishWorkoutBtn.className = 'btn btn-secondary';
+            el.finishWorkoutBtn.textContent = upcomingBlock.btnText;
           } else {
+            const totalEx = state.workoutExercises.length;
+            const finStart = Math.max(0, totalEx - 2);
+            const earlierDoneCount = totalEx >= 3 ? state.workoutExercises.slice(0, finStart).filter(function (ex) { return Boolean(ex.done); }).length : 0;
+            const undoneEarlier = totalEx >= 3 ? state.workoutExercises.slice(0, finStart).filter(function (ex) { return !ex.done; }).length : 0;
+            const undoneFinishers = totalEx >= 3 ? state.workoutExercises.slice(finStart).filter(function (ex) { return !ex.done; }).length : 0;
             el.finishWorkoutBtn.disabled = false;
             el.finishWorkoutBtn.className = 'btn btn-success';
-            el.finishWorkoutBtn.textContent = 'Finish Workout & Sync';
+            el.finishWorkoutBtn.textContent = (earlierDoneCount > 0 && undoneEarlier === 0 && undoneFinishers > 0)
+              ? ('Finish Now · Leave ' + undoneFinishers + ' for Rest Day')
+              : 'Finish Workout & Sync';
           }
         }
 
-        if (el.workoutRestBanner) {
-          if (w.isPaused || !isCurrentWeek) {
+        if (el.workoutRestBanner && el.workoutRestBannerText && el.workoutRestBannerBtn) {
+          const curWeekObj = weekList.find(function (x) { return x.isCurrentWeek; }) || weekObj;
+          const todayIso = todayKey();
+          const todaySlots = (curWeekObj && Array.isArray(curWeekObj.sessions))
+            ? curWeekObj.sessions.filter(function (s) { return s && s.date === todayIso; })
+            : [];
+          const hideBannerBtn = function () {
+            el.workoutRestBannerBtn.classList.add('hidden');
+            el.workoutRestBannerBtn.onclick = null;
+          };
+          if (w.isPaused || (!isCurrentWeek && wkStatus.state !== 'rest_finishers')) {
             el.workoutRestBanner.classList.add('hidden');
+            hideBannerBtn();
+          } else if (wkStatus.state === 'rest_finishers' && wkStatus.finishers) {
+            const fin = wkStatus.finishers;
+            const plural = fin.count === 1 ? 'finisher' : 'finishers';
+            el.workoutRestBanner.className = 'banner warn';
+            el.workoutRestBannerText.textContent = '⚡ Rest day for compounds — ' + fin.count + ' ' + plural + ' left from yesterday’s Workout ' + fin.day + ' (safe today; keeps tomorrow’s Workout ' + wkStatus.nextDay + ' on track).';
+            const alreadyViewingFin = Boolean(isRestFinisherEdit && weekObj.weekKey === fin.weekKey && state.workoutSlotIdx === fin.slotIdx);
+            if (!alreadyViewingFin) {
+              el.workoutRestBannerBtn.textContent = 'Finish ' + fin.count + ' Now →';
+              el.workoutRestBannerBtn.classList.remove('hidden');
+              el.workoutRestBannerBtn.onclick = function () { openRestDayFinishers(fin); };
+            } else {
+              hideBannerBtn();
+            }
           } else if (wkStatus.state === 'train') {
             el.workoutRestBanner.className = 'banner warn';
-            el.workoutRestBanner.textContent = (w.lastDate && wkStatus.diffDays !== null)
+            el.workoutRestBannerText.textContent = (w.lastDate && wkStatus.diffDays !== null)
               ? ('🔥 Time to train · Workout ' + wkStatus.nextDay + ' (' + wkStatus.diffDays + 'd rest since ' + w.lastDate + ').')
               : ('🔥 Time to train · Workout ' + wkStatus.nextDay + ' — ready for session ' + (wkStatus.sessionsCount + 1) + '/' + wkStatus.goal + '.');
+            hideBannerBtn();
           } else if (wkStatus.state === 'rest') {
             el.workoutRestBanner.className = 'banner info';
-            el.workoutRestBanner.textContent = '😴 Rest day · Trained yesterday (' + w.lastDate + ') — recover today, next: Workout ' + wkStatus.nextDay + ' tomorrow.';
+            el.workoutRestBannerText.textContent = '😴 Rest day · Trained yesterday (' + w.lastDate + ') — recover today, next: Workout ' + wkStatus.nextDay + ' tomorrow.';
+            hideBannerBtn();
           } else if (wkStatus.state === 'done_today') {
             el.workoutRestBanner.className = 'banner success';
-            el.workoutRestBanner.textContent = '✅ Trained today (' + w.lastDate + ') — great work! Rest tomorrow before next session.';
+            if (wkStatus.finishers && wkStatus.finishers.count > 0) {
+              const p = wkStatus.finishers.count === 1 ? 'finisher' : 'finishers';
+              el.workoutRestBannerText.textContent = '✅ Trained today (' + w.lastDate + ') · ' + wkStatus.finishers.count + ' ' + p + ' left (allowed tomorrow on your rest day).';
+            } else {
+              el.workoutRestBannerText.textContent = '✅ Trained today (' + w.lastDate + ') — great work! Rest tomorrow before next session.';
+            }
+            if (todaySlots.length > 0) {
+              el.workoutRestBannerBtn.textContent = todaySlots.length > 1 ? ('↩ Reset Today (' + todaySlots.length + ')') : '↩ Reset Today';
+              el.workoutRestBannerBtn.classList.remove('hidden');
+              el.workoutRestBannerBtn.onclick = function () { resetTodayWorkouts(); };
+            } else {
+              hideBannerBtn();
+            }
           } else if (wkStatus.state === 'week_done') {
             el.workoutRestBanner.className = 'banner success';
-            el.workoutRestBanner.textContent = '🏆 Week complete (' + wkStatus.sessionsCount + '/' + wkStatus.goal + ') — all planned sessions done!';
+            el.workoutRestBannerText.textContent = '🏆 Week complete (' + wkStatus.sessionsCount + '/' + wkStatus.goal + ') — all planned sessions done!';
+            if (todaySlots.length > 0) {
+              el.workoutRestBannerBtn.textContent = todaySlots.length > 1 ? ('↩ Reset Today (' + todaySlots.length + ')') : '↩ Reset Today';
+              el.workoutRestBannerBtn.classList.remove('hidden');
+              el.workoutRestBannerBtn.onclick = function () { resetTodayWorkouts(); };
+            } else {
+              hideBannerBtn();
+            }
           } else {
             el.workoutRestBanner.classList.add('hidden');
+            hideBannerBtn();
           }
         }
 
@@ -3627,13 +3983,13 @@
         }
 
         if (el.deloadToggleBtn) {
-          el.deloadToggleBtn.disabled = !isCurrentWeek || viewingDone;
+          el.deloadToggleBtn.disabled = !isCurrentWeek || viewingDone || isUpcomingLocked;
           el.deloadToggleBtn.textContent = state.workoutDeloadMode ? '🔋 Deload: ON (2 sets)' : '🔋 Deload';
           el.deloadToggleBtn.style.borderColor = state.workoutDeloadMode ? 'var(--warn)' : '';
           el.deloadToggleBtn.style.color = state.workoutDeloadMode ? '#fde68a' : '';
         }
         if (el.workoutDeloadBanner) {
-          if (!w.isPaused && isCurrentWeek && !viewingDone && (w.deloadSuggested || state.workoutDeloadMode)) {
+          if (!w.isPaused && isCurrentWeek && !viewingDone && !isUpcomingLocked && (w.deloadSuggested || state.workoutDeloadMode)) {
             const stalled = Array.isArray(w.stalledExercises) && w.stalledExercises.length
               ? ('Stalled 3+ sessions: ' + w.stalledExercises.slice(0, 3).join(', ') + '. ')
               : '';
@@ -3687,13 +4043,19 @@
             progDoneCount: progDoneCount,
           });
         }
-        const activePairs = isLocked ? pairs : pairs.filter(function (p) { return !p.pairDone; });
+        const totalExCount = state.workoutExercises.length;
+        const finisherStartIdx = Math.max(0, totalExCount - 2);
+        const isPairRestLocked = function (p) {
+          return Boolean(isRestFinisherEdit && p.items.every(function (it) { return it.origIdx < finisherStartIdx; }));
+        };
+        const activePairs = isLocked ? pairs : pairs.filter(function (p) { return !p.pairDone && !isPairRestLocked(p); });
+        const restLockedPairs = isLocked ? [] : pairs.filter(function (p) { return !p.pairDone && isPairRestLocked(p); });
         const donePairs = isLocked ? [] : pairs.filter(function (p) { return p.pairDone; });
 
         // If any unfinished superset has a lift with all sets done awaiting its obligatory up/down pick,
         // lock all other supersets so the user cannot skip ahead without choosing progression.
         const blockingProgPairIdx = isLocked ? -1 : pairs.findIndex(function (p) {
-          return !p.pairDone && p.items.some(function (it) {
+          return !p.pairDone && !isPairRestLocked(p) && p.items.some(function (it) {
             return Boolean(it.ex.done) && !it.ex.progChoice;
           });
         });
@@ -3706,11 +4068,12 @@
             state.activeWorkoutPairIdx = activePairIdx;
           } else if (typeof state.activeWorkoutPairIdx === 'number' &&
               pairs[state.activeWorkoutPairIdx] &&
-              !pairs[state.activeWorkoutPairIdx].pairDone) {
+              !pairs[state.activeWorkoutPairIdx].pairDone &&
+              !isPairRestLocked(pairs[state.activeWorkoutPairIdx])) {
             activePairIdx = state.activeWorkoutPairIdx;
           } else {
             const inProgressPair = pairs.findIndex(function (p) {
-              return !p.pairDone && p.items.some(function (it) {
+              return !p.pairDone && !isPairRestLocked(p) && p.items.some(function (it) {
                 const e = it.ex;
                 return e.done || e.warmupDone || (Array.isArray(e.setChecks) && e.setChecks.some(Boolean));
               });
@@ -3718,7 +4081,7 @@
             if (inProgressPair !== -1) {
               activePairIdx = inProgressPair;
             } else {
-              const firstOpenPair = pairs.findIndex(function (p) { return !p.pairDone; });
+              const firstOpenPair = pairs.findIndex(function (p) { return !p.pairDone && !isPairRestLocked(p); });
               activePairIdx = firstOpenPair !== -1 ? firstOpenPair : null;
             }
             state.activeWorkoutPairIdx = activePairIdx;
@@ -3749,16 +4112,17 @@
         const renderPair = function (pair) {
           const pairIdx = pair.pairNum - 1;
           const ssColorIdx = (pairIdx % 3) + 1;
-          const isPairGated = blockingProgPairIdx !== -1 && !pair.pairDone && pairIdx !== blockingProgPairIdx;
-          const isCardLocked = isLocked || isPairGated;
-          const isActivePair = !isLocked && !pair.pairDone && pairIdx === activePairIdx;
+          const pairRestLocked = isPairRestLocked(pair);
+          const isPairGated = blockingProgPairIdx !== -1 && !pair.pairDone && !pairRestLocked && pairIdx !== blockingProgPairIdx;
+          const isPairLocked = isLocked || isPairGated || pairRestLocked;
+          const isActivePair = !isLocked && !pair.pairDone && !pairRestLocked && pairIdx === activePairIdx;
           const pairBox = document.createElement('div');
           pairBox.className = 'superset-box ss-' + ssColorIdx +
             (pair.pairDone ? ' done' : '') +
             (isActivePair ? ' superset-active' : '') +
-            (isPairGated ? ' superset-gated' : '');
+            (isUpcomingLocked ? ' superset-upcoming-locked' : ((isPairGated || pairRestLocked) ? ' superset-gated' : ''));
 
-          if (!isCardLocked && !pair.pairDone) {
+          if (!isPairLocked && !pair.pairDone) {
             pairBox.addEventListener('click', function (ev) {
               if (ev.target && ev.target.closest('button, input, label')) return;
               if (state.activeWorkoutPairIdx !== pairIdx) {
@@ -3778,7 +4142,7 @@
           if (isActivePair) {
             const actPill = document.createElement('span');
             actPill.className = 'active-focus-pill';
-            actPill.textContent = '▶ ACTIVE';
+            actPill.textContent = isRestFinisherEdit ? '⚡ REST FINISHERS' : '▶ ACTIVE';
             titleGroup.appendChild(actPill);
           }
           const doneInPair = pair.items.filter(function (it) { return isExFullyDone(it.ex); }).length;
@@ -3786,6 +4150,10 @@
           ssStatus.className = 'superset-box-status';
           if (pair.pairDone) {
             ssStatus.textContent = '✓ Pair Done (' + doneInPair + '/' + pair.items.length + ')';
+          } else if (pairRestLocked) {
+            ssStatus.textContent = '😴 Resting on rest day (compounds)';
+          } else if (isUpcomingLocked && upcomingBlock) {
+            ssStatus.textContent = upcomingBlock.pairStatus;
           } else if (isPairGated) {
             ssStatus.textContent = '🔒 Finish Superset ' + (blockingProgPairIdx + 1) + ' up/down first';
           } else if (!isLocked && (pair.allSetsDone || pairIdx === blockingProgPairIdx)) {
@@ -3801,14 +4169,16 @@
           pair.items.forEach(function (entry) {
           const ex = entry.ex;
           const idx = entry.origIdx;
+          const isRestCompoundLocked = Boolean(isRestFinisherEdit && idx < finisherStartIdx);
+          const isCardLocked = isPairLocked || isRestCompoundLocked;
           const exComplete = isExFullyDone(ex);
-          const needsProgStep = !isLocked && Boolean(ex.done) && !ex.progChoice;
+          const needsProgStep = !isCardLocked && Boolean(ex.done) && !ex.progChoice;
           const card = document.createElement('div');
           card.className = 'card' + (isCardLocked ? ' workout-card-locked' : '') + (exComplete ? ' workout-card-done' : '');
           if (exComplete) {
             card.style.borderColor = 'var(--success)';
-            card.style.opacity = isLocked ? '0.84' : '0.72';
-          } else if (isLocked) {
+            card.style.opacity = isCardLocked ? '0.84' : '0.72';
+          } else if (isCardLocked) {
             card.style.opacity = '0.72';
           }
 
@@ -3882,8 +4252,8 @@
           doneBtn.className = 'icon-btn';
           doneBtn.disabled = isCardLocked;
           doneBtn.textContent = exComplete
-            ? (isLocked ? '🔒 ✓ Done' : '✓ Done')
-            : (needsProgStep ? '📈 Up/Down' : (isCardLocked ? '🔒 Locked' : 'Mark Done'));
+            ? (isCardLocked ? '🔒 ✓ Done' : '✓ Done')
+            : (needsProgStep ? '📈 Up/Down' : (isRestCompoundLocked ? '😴 Resting' : (isCardLocked ? '🔒 Locked' : 'Mark Done')));
           if (exComplete) doneBtn.style.borderColor = 'var(--success)';
           else if (needsProgStep) {
             doneBtn.style.borderColor = 'var(--warn)';
@@ -4208,16 +4578,25 @@
               doneRow.appendChild(summaryTxt);
               doneRow.appendChild(undoBtn);
               card.appendChild(doneRow);
-            } else if (isLocked) {
-              const doneRow = document.createElement('div');
-              doneRow.className = 'prog-done-row';
-              doneRow.style.opacity = '0.82';
-              const summaryTxt = document.createElement('span');
-              summaryTxt.textContent = ex.progLabel
-                ? ('✓ Next: ' + ex.progLabel)
-                : ('✓ Logged: ' + ex.reps + 'r @ ' + ex.weightKg + ' kg');
-              doneRow.appendChild(summaryTxt);
-              card.appendChild(doneRow);
+            } else if (isCardLocked) {
+              if (viewingDone || ex.done) {
+                const doneRow = document.createElement('div');
+                doneRow.className = 'prog-done-row';
+                doneRow.style.opacity = '0.82';
+                const summaryTxt = document.createElement('span');
+                summaryTxt.textContent = ex.progLabel
+                  ? ('✓ Next: ' + ex.progLabel)
+                  : ('✓ Logged: ' + ex.reps + 'r @ ' + ex.weightKg + ' kg');
+                doneRow.appendChild(summaryTxt);
+                card.appendChild(doneRow);
+              } else {
+                const lockedRow = document.createElement('div');
+                lockedRow.className = 'prog-locked-row';
+                const summaryTxt = document.createElement('span');
+                summaryTxt.textContent = '🔒 Planned target: ' + ex.reps + 'r @ ' + ex.weightKg + ' kg';
+                lockedRow.appendChild(summaryTxt);
+                card.appendChild(lockedRow);
+              }
             } else if (ex.done) {
               const setsReady = Boolean(ex.done);
               const baseReps = Math.max(1, Number(ex.reps) || minRep);
@@ -4356,6 +4735,13 @@
         };
 
         activePairs.forEach(renderPair);
+        if (restLockedPairs.length > 0) {
+          const restDiv = document.createElement('div');
+          restDiv.className = 'superset-divider';
+          restDiv.textContent = '😴 Compounds Resting (skip on rest day)';
+          el.workoutExerciseList.appendChild(restDiv);
+          restLockedPairs.forEach(renderPair);
+        }
         if (donePairs.length > 0) {
           const divider = document.createElement('div');
           divider.className = 'superset-divider';
@@ -4409,6 +4795,9 @@
         if (wkStatus.state === 'train') {
           setTabStatus(el.domainWorkoutBtn, 'warn');
           el.domainWorkoutBtn.textContent = '🏋️ Train ' + wkStatus.nextDay;
+        } else if (wkStatus.state === 'rest_finishers' && wkStatus.finishers) {
+          setTabStatus(el.domainWorkoutBtn, 'warn');
+          el.domainWorkoutBtn.textContent = '⚡ Finish ' + wkStatus.finishers.count;
         } else if (wkStatus.state === 'rest') {
           setTabStatus(el.domainWorkoutBtn, 'rest');
           el.domainWorkoutBtn.textContent = '😴 Rest Day';
@@ -4422,14 +4811,17 @@
 
         const duoDone = Boolean(h.duolingoDoneToday);
         const khanDone = Boolean(h.khanDoneThisWeek);
+        const wkActionTag = wkStatus.state === 'train'
+          ? ('🔥 Train ' + wkStatus.nextDay)
+          : (wkStatus.state === 'rest_finishers' && wkStatus.finishers ? ('⚡ Finish ' + wkStatus.finishers.count) : '');
         if (el.dayStatusPill) {
           if (studyDone && !duoDone) {
-            el.dayStatusPill.textContent = wkStatus.state === 'train'
-              ? ('✅ Study · ☐ Duo · 🔥 Train ' + wkStatus.nextDay)
+            el.dayStatusPill.textContent = wkActionTag
+              ? ('✅ Study · ☐ Duo · ' + wkActionTag)
               : '✅ Study · ☐ Duo';
             el.dayStatusPill.className = 'pill warn';
-          } else if (studyDone && wkStatus.state === 'train') {
-            el.dayStatusPill.textContent = '✅ Study · 🔥 Train ' + wkStatus.nextDay;
+          } else if (studyDone && wkActionTag) {
+            el.dayStatusPill.textContent = '✅ Study · ' + wkActionTag;
             el.dayStatusPill.className = 'pill warn';
           } else if (studyDone && wkStatus.state === 'rest') {
             el.dayStatusPill.textContent = '✅ Day Done · 😴 Rest';
@@ -4437,8 +4829,8 @@
           } else if (studyDone) {
             el.dayStatusPill.textContent = wkStatus.state === 'paused' ? '✅ Study Done' : '✅ Day Done';
             el.dayStatusPill.className = 'pill success';
-          } else if (wkStatus.state === 'train') {
-            el.dayStatusPill.textContent = '⏳ Study · 🔥 Train ' + wkStatus.nextDay;
+          } else if (wkActionTag) {
+            el.dayStatusPill.textContent = '⏳ Study · ' + wkActionTag;
             el.dayStatusPill.className = 'pill warn';
           } else {
             el.dayStatusPill.textContent = '⏳ Study Pending';
@@ -6016,6 +6408,10 @@
       el.domainWorkoutBtn.addEventListener('click', function () { setDomain('workout'); });
       el.switchDayBtn.addEventListener('click', function () {
         const w = (state.data && state.data.workout) || {};
+        const weekObj = getActiveWorkoutWeek(w);
+        if (weekObj && (!weekObj.isCurrentWeek || isViewingFinishedSlot(weekObj) || isCurrentWorkoutLocked(weekObj))) {
+          return;
+        }
         state.workoutSlotIdx = null;
         state.workoutDay = state.workoutDay === 'A' ? 'B' : 'A';
         localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
@@ -6133,10 +6529,31 @@
           }
         }
       });
+      function confirmBeforeFinishingWorkout() {
+        const w = (state.data && state.data.workout) || {};
+        const list = Array.isArray(state.workoutExercises) ? state.workoutExercises : [];
+        const anyChecked = list.some(function (ex) {
+          return ex.done || (Array.isArray(ex.setChecks) && ex.setChecks.some(Boolean));
+        });
+        if (!anyChecked) {
+          if (!window.confirm('No sets are checked off yet. Mark all exercises in Workout ' + state.workoutDay + ' done and sync anyway?')) {
+            return false;
+          }
+        }
+        if (w.lastDate === todayKey()) {
+          if (!window.confirm('You already synced a workout today (' + todayKey() + '). Log a SECOND session today anyway?')) {
+            return false;
+          }
+        }
+        return true;
+      }
+
       async function completeWorkoutSession() {
+        if (state.workoutSyncing) return;
         const w = (state.data && state.data.workout) || {};
         const weekObj = getActiveWorkoutWeek(w);
         if (weekObj && !weekObj.isCurrentWeek) return;
+        state.workoutSyncing = true;
 
         const fc = state.workoutFormCheck
           ? { exercise: state.workoutFormCheck.exercise, filmed: Boolean(state.workoutFormCheck.filmed) }
@@ -6159,10 +6576,12 @@
           localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
           state.workoutSlotIdx = null;
           state.workoutUnlockedKey = '';
+          state.workoutRestFinishersKey = '';
           state.workoutKeysChecked = false;
           applyOptimisticWorkoutFinish(payload.day, preparedExercises, fc);
           initWorkoutState();
           renderWorkoutView();
+          state.workoutSyncing = false;
           showBanner('Demo Workout ' + payload.day + ' saved!', 'success');
           return;
         }
@@ -6170,11 +6589,13 @@
           localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
           state.workoutSlotIdx = null;
           state.workoutUnlockedKey = '';
+          state.workoutRestFinishersKey = '';
           state.workoutKeysChecked = false;
           applyOptimisticWorkoutFinish(payload.day, preparedExercises, fc);
           queuePayload(payload);
           initWorkoutState();
           renderWorkoutView();
+          state.workoutSyncing = false;
           showBanner('Offline: Workout ' + payload.day + ' marked green locally — will sync when online.', 'warn');
           return;
         }
@@ -6187,6 +6608,7 @@
           localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
           state.workoutSlotIdx = null;
           state.workoutUnlockedKey = '';
+          state.workoutRestFinishersKey = '';
           state.workoutKeysChecked = false;
           if (res.workout) {
             state.data.workout = res.workout;
@@ -6202,11 +6624,13 @@
           localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
           state.workoutSlotIdx = null;
           state.workoutUnlockedKey = '';
+          state.workoutRestFinishersKey = '';
           state.workoutKeysChecked = false;
           applyOptimisticWorkoutFinish(payload.day, preparedExercises, fc);
           queuePayload(payload);
           showBanner('Saved locally & queued to sync (' + err.message + ').', 'warn');
         } finally {
+          state.workoutSyncing = false;
           el.finishWorkoutBtn.disabled = false;
           if (el.toggleDayDoneBtn) el.toggleDayDoneBtn.disabled = false;
           renderWorkoutView();
@@ -6219,6 +6643,8 @@
         if (!weekObj || !isViewingFinishedSlot(weekObj)) return;
         const slotIdx = state.workoutSlotIdx;
         const savedSession = weekObj.sessions[slotIdx];
+        const wasFinisherEdit = Boolean(state.workoutRestFinishersKey);
+        const wasPastWeek = !weekObj.isCurrentWeek;
         const preparedExercises = prepareExercisesForSave(state.workoutExercises);
         const payload = {
           action: 'update_workout_session',
@@ -6228,17 +6654,29 @@
           day: state.workoutDay,
           exercises: preparedExercises,
         };
+        const finishCleanup = function () {
+          state.workoutUnlockedKey = '';
+          state.workoutRestFinishersKey = '';
+          const draft = readJsonStorage(STORAGE_KEYS.WORKOUT_DRAFT, null);
+          if (draft && draft.isFinisherEdit) {
+            localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
+          }
+          if (wasFinisherEdit && wasPastWeek) {
+            state.workoutViewWeekKey = '';
+            state.workoutSlotIdx = null;
+          }
+        };
         if (!state.apiUrl) {
           applyOptimisticWorkoutUpdate(weekObj.weekKey, slotIdx, payload.day, preparedExercises);
-          state.workoutUnlockedKey = '';
+          finishCleanup();
           initWorkoutState();
           renderWorkoutView();
-          showBanner('Demo edits saved & slot re-locked.', 'success');
+          showBanner(wasFinisherEdit ? 'Demo rest-day finishers saved!' : 'Demo edits saved & slot re-locked.', 'success');
           return;
         }
         if (!navigator.onLine) {
           applyOptimisticWorkoutUpdate(weekObj.weekKey, slotIdx, payload.day, preparedExercises);
-          state.workoutUnlockedKey = '';
+          finishCleanup();
           queuePayload(payload);
           initWorkoutState();
           renderWorkoutView();
@@ -6250,7 +6688,7 @@
         try {
           const res = await postToAppsScript(payload);
           if (!res.ok) throw new Error(res.error || 'Save failed');
-          state.workoutUnlockedKey = '';
+          finishCleanup();
           if (res.workout) {
             state.data.workout = res.workout;
             writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
@@ -6259,10 +6697,10 @@
           }
           initWorkoutState();
           renderWorkoutView();
-          showBanner('Updated Slot ' + (slotIdx + 1) + ' & re-locked.', 'success');
+          showBanner(wasFinisherEdit ? ('Saved rest-day finishers to Slot ' + (slotIdx + 1) + '!') : ('Updated Slot ' + (slotIdx + 1) + ' & re-locked.'), 'success');
         } catch (err) {
           applyOptimisticWorkoutUpdate(weekObj.weekKey, slotIdx, payload.day, preparedExercises);
-          state.workoutUnlockedKey = '';
+          finishCleanup();
           queuePayload(payload);
           initWorkoutState();
           renderWorkoutView();
@@ -6273,6 +6711,35 @@
         }
       }
 
+      async function resetTodayWorkouts() {
+        const w = (state.data && state.data.workout) || {};
+        const list = getWorkoutWeekList(w);
+        const curWeek = list.find(function (x) { return x.isCurrentWeek; }) || getActiveWorkoutWeek(w);
+        if (!curWeek || !Array.isArray(curWeek.sessions)) return;
+        const todayIso = todayKey();
+        const indices = [];
+        curWeek.sessions.forEach(function (s, idx) {
+          if (s && s.date === todayIso) indices.push(idx);
+        });
+        if (!indices.length) return;
+        const msg = indices.length > 1
+          ? ('Reset today’s ' + indices.length + ' synced workouts? This removes them from Workout_Log so you can start fresh.')
+          : 'Reset today’s synced workout? This removes it from Workout_Log so you can train or log again.';
+        if (!window.confirm(msg)) return;
+
+        localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
+        state.workoutUnlockedKey = '';
+        state.workoutRestFinishersKey = '';
+        for (let i = indices.length - 1; i >= 0; i--) {
+          await undoWorkoutDay(indices[i], curWeek.weekKey);
+        }
+        state.workoutViewWeekKey = '';
+        state.workoutSlotIdx = null;
+        initWorkoutState();
+        renderWorkoutView();
+        showBanner('Reset today (' + indices.length + ' synced session' + (indices.length > 1 ? 's' : '') + ' removed).', 'info');
+      }
+
       async function undoWorkoutDay(slotIdx, weekKey) {
         const w = (state.data && state.data.workout) || {};
         const targetWeek = weekKey || (w.currentWeekKey || '');
@@ -6281,6 +6748,7 @@
           applyOptimisticWorkoutUndo(slotIdx, targetWeek);
           state.workoutSlotIdx = null;
           state.workoutUnlockedKey = '';
+          state.workoutRestFinishersKey = '';
           initWorkoutState();
           renderWorkoutView();
           showBanner('Demo workout slot unmarked.', 'info');
@@ -6290,6 +6758,7 @@
           applyOptimisticWorkoutUndo(slotIdx, targetWeek);
           state.workoutSlotIdx = null;
           state.workoutUnlockedKey = '';
+          state.workoutRestFinishersKey = '';
           queuePayload(payload);
           initWorkoutState();
           renderWorkoutView();
@@ -6302,6 +6771,7 @@
           if (!res.ok) throw new Error(res.error || 'Undo failed');
           state.workoutSlotIdx = null;
           state.workoutUnlockedKey = '';
+          state.workoutRestFinishersKey = '';
           if (res.workout) {
             state.data.workout = res.workout;
             writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
@@ -6316,6 +6786,7 @@
           applyOptimisticWorkoutUndo(slotIdx, targetWeek);
           state.workoutSlotIdx = null;
           state.workoutUnlockedKey = '';
+          state.workoutRestFinishersKey = '';
           queuePayload(payload);
           initWorkoutState();
           renderWorkoutView();
@@ -6339,6 +6810,7 @@
         w.nextDay = nextArr[Math.min(w.sessionsThisWeek || 0, 2)];
         state.workoutSlotIdx = null;
         state.workoutUnlockedKey = '';
+        state.workoutRestFinishersKey = '';
         localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
         if (state.data) writeJsonStorage(STORAGE_KEYS.SESSION_CACHE, state.data);
         initWorkoutState();
@@ -6366,13 +6838,33 @@
       function toggleFinishedSlotLock() {
         const w = (state.data && state.data.workout) || {};
         const weekObj = getActiveWorkoutWeek(w);
-        if (!weekObj || !isViewingFinishedSlot(weekObj)) return;
+        if (!weekObj) return;
         const key = getActiveSlotLockKey(weekObj, state.workoutSlotIdx);
+        if (!key) return;
+
+        if (isViewingFinishedSlot(weekObj)) {
+          if (state.workoutUnlockedKey === key) {
+            state.workoutUnlockedKey = '';
+            state.workoutRestFinishersKey = '';
+            const savedSession = weekObj.sessions[state.workoutSlotIdx];
+            state.workoutExercises = hydrateExercisesForSlot(w, savedSession ? savedSession.day : state.workoutDay, savedSession);
+          } else {
+            state.workoutRestFinishersKey = '';
+            state.workoutUnlockedKey = key;
+          }
+          renderWorkoutView();
+          return;
+        }
+
+        const upcomingBlock = getUpcomingSlotBlock(w, weekObj, state.workoutSlotIdx, state.workoutDay);
+        if (!upcomingBlock) return;
         if (state.workoutUnlockedKey === key) {
           state.workoutUnlockedKey = '';
-          const savedSession = weekObj.sessions[state.workoutSlotIdx];
-          state.workoutExercises = hydrateExercisesForSlot(w, savedSession ? savedSession.day : state.workoutDay, savedSession);
+          localStorage.removeItem(STORAGE_KEYS.WORKOUT_DRAFT);
+          state.workoutExercises = hydrateExercisesForSlot(w, state.workoutDay, null);
+          state.workoutKeysChecked = false;
         } else {
+          if (!window.confirm(upcomingBlock.confirmText)) return;
           state.workoutUnlockedKey = key;
         }
         renderWorkoutView();
@@ -6406,6 +6898,7 @@
             state.workoutViewWeekKey = list[idx - 1].weekKey;
             state.workoutSlotIdx = null;
             state.workoutUnlockedKey = '';
+            state.workoutRestFinishersKey = '';
             initWorkoutState();
             renderWorkoutView();
           }
@@ -6422,6 +6915,7 @@
             state.workoutViewWeekKey = nextWk.isCurrentWeek ? '' : nextWk.weekKey;
             state.workoutSlotIdx = null;
             state.workoutUnlockedKey = '';
+            state.workoutRestFinishersKey = '';
             initWorkoutState();
             renderWorkoutView();
           }
@@ -6435,7 +6929,22 @@
           if (isCurrentWorkoutLocked(weekObj)) {
             toggleFinishedSlotLock();
           } else {
+            const pendingProg = state.workoutExercises.find(function (ex) {
+              return Boolean(ex.done) && !ex.progChoice;
+            });
+            if (pendingProg) {
+              showBanner('Pick up or down target for ' + pendingProg.exercise + ' before saving.', 'warn');
+              const box = el.workoutExerciseList.querySelector('.prog-step-box:not(.pending-sets)');
+              if (box && box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              return;
+            }
             saveEditedWorkoutSession();
+          }
+          return;
+        }
+        if (weekObj && isCurrentWorkoutLocked(weekObj)) {
+          if (weekObj.isCurrentWeek) {
+            toggleFinishedSlotLock();
           }
           return;
         }
@@ -6448,6 +6957,9 @@
           if (box && box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
           return;
         }
+        if (!confirmBeforeFinishingWorkout()) {
+          return;
+        }
         if (!ensureKeysCheckedBeforeLeaving()) {
           return;
         }
@@ -6458,8 +6970,17 @@
           const w = (state.data && state.data.workout) || {};
           const weekObj = getActiveWorkoutWeek(w);
           if (weekObj && isViewingFinishedSlot(weekObj)) {
+            if (!window.confirm('Remove Slot ' + (state.workoutSlotIdx + 1) + ' from Workout_Log?')) {
+              return;
+            }
             undoWorkoutDay(state.workoutSlotIdx, weekObj.weekKey);
           } else if (!weekObj || weekObj.isCurrentWeek) {
+            if (weekObj && isCurrentWorkoutLocked(weekObj)) {
+              return;
+            }
+            if (!confirmBeforeFinishingWorkout()) {
+              return;
+            }
             if (!ensureKeysCheckedBeforeLeaving()) {
               return;
             }

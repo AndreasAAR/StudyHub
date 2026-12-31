@@ -1,4 +1,4 @@
-const CACHE_NAME = 'studyhub-shell-v13';
+const CACHE_NAME = 'studyhub-shell-v20';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -37,12 +37,26 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   event.respondWith(
-    fetch(event.request)
-      .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+    (async () => {
+      const networkPromise = fetch(event.request).then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        }
         return res;
-      })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html')))
+      });
+      const timeoutPromise = new Promise((resolve) => setTimeout(() => resolve(null), 2500));
+      try {
+        const raced = await Promise.race([networkPromise, timeoutPromise]);
+        if (raced) return raced;
+      } catch (_) {}
+      const cached = await caches.match(event.request);
+      if (cached) return cached;
+      try {
+        return await networkPromise;
+      } catch (_) {
+        return caches.match('./index.html');
+      }
+    })()
   );
 });
