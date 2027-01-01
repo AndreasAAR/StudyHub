@@ -1650,10 +1650,11 @@ test('undo_workout_day cleans matching Workout_History rows and reconciles lastD
   assert.equal(sheets.Workout_History._rows.length, 1); // accidental history rows cleaned up
 });
 
-test('upload_lesson_audio saves MP3 to Drive, writes Audio_URL, and returns audioUrl in doGet', () => {
+test('upload_lesson_audio saves MP3 to Drive, keeps audio for open misses, and prunes 14d after checkoff', () => {
   const sheets = defaultSheets();
-  const ctx = loadCodeGs(sheets, { STUDYHUB_TOKEN: 'secret-test-token' });
-  const upRes = JSON.parse(ctx.doPost({
+  const props = { STUDYHUB_TOKEN: 'secret-test-token' };
+  const ctx = loadCodeGs(sheets, props);
+  const up1 = JSON.parse(ctx.doPost({
     postData: {
       contents: JSON.stringify({
         token: 'secret-test-token',
@@ -1665,10 +1666,57 @@ test('upload_lesson_audio saves MP3 to Drive, writes Audio_URL, and returns audi
     },
   }).getContent());
 
-  assert.equal(upRes.ok, true);
-  assert.match(upRes.audioUrl, /^https:\/\/drive\.google\.com\/file\/d\/audio_1\/view$/);
-  assert.equal(upRes.studySnapshot.currentLesson.audioUrl, upRes.audioUrl);
+  assert.equal(up1.ok, true);
+  assert.match(up1.audioUrl, /^https:\/\/drive\.google\.com\/file\/d\/audio_1\/view$/);
+  assert.equal(up1.studySnapshot.currentLesson.audioUrl, up1.audioUrl);
 
   const getRes = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
-  assert.equal(getRes.currentLesson.audioUrl, upRes.audioUrl);
+  assert.equal(getRes.currentLesson.audioUrl, up1.audioUrl);
+
+  // Mark [B-Ch.2] Done, but row 4 still has Open MISSED_BANK:[B-Ch.2]:q2 -> audio_1 is KEPT for failure state
+  sheets.Sprint_Lessons_Log._rows[2][2] = 'Done';
+  const up2 = JSON.parse(ctx.doPost({
+    postData: {
+      contents: JSON.stringify({
+        token: 'secret-test-token',
+        action: 'upload_lesson_audio',
+        lessonCode: '[B-Finisher]',
+        fileName: 'B_Finisher.mp3',
+        audioBase64: Buffer.from('fake-mp3-2').toString('base64'),
+      }),
+    },
+  }).getContent());
+  assert.equal(up2.prunedCount, 0);
+
+  // Resolve the missed item -> checkedAt starts today -> still KEPT before 14 days
+  sheets.Sprint_Lessons_Log._rows[3][2] = 'Resolved';
+  const up3 = JSON.parse(ctx.doPost({
+    postData: {
+      contents: JSON.stringify({
+        token: 'secret-test-token',
+        action: 'upload_lesson_audio',
+        lessonCode: '[B-Finisher]',
+        fileName: 'B_Finisher_2.mp3',
+        audioBase64: Buffer.from('fake-mp3-3').toString('base64'),
+      }),
+    },
+  }).getContent());
+  assert.equal(up3.prunedCount, 0);
+
+  // Simulate checkoff + resolution 15 days ago -> next upload prunes audio_1
+  const checkedMap = JSON.parse(props.AUDIO_CHECKED_AT);
+  checkedMap[up1.audioUrl] = Date.now() - 15 * 86400000;
+  props.AUDIO_CHECKED_AT = JSON.stringify(checkedMap);
+  const up4 = JSON.parse(ctx.doPost({
+    postData: {
+      contents: JSON.stringify({
+        token: 'secret-test-token',
+        action: 'upload_lesson_audio',
+        lessonCode: '[B-Finisher]',
+        fileName: 'B_Finisher_3.mp3',
+        audioBase64: Buffer.from('fake-mp3-4').toString('base64'),
+      }),
+    },
+  }).getContent());
+  assert.equal(up4.prunedCount, 1);
 });

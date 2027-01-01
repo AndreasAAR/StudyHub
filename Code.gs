@@ -2123,6 +2123,15 @@ function uploadLessonAudio_(ss, payload, now) {
       colAudioUrl = headers.length;
       sheet.getRange(1, colAudioUrl + 1).setValue('Audio_URL');
     }
+    const openMissedCodes = {};
+    for (let r = 1; r < rows.length; r++) {
+      const c = colCode >= 0 ? String(rows[r][colCode] || '').trim() : '';
+      const st = colStatus >= 0 ? String(rows[r][colStatus] || '').trim().toLowerCase() : '';
+      if (c.indexOf('MISSED_BANK:') === 0 && st !== 'resolved' && st !== 'passed') {
+        const parts = c.split(':');
+        if (parts.length >= 3) openMissedCodes[parts[1]] = true;
+      }
+    }
     for (let r = 1; r < rows.length; r++) {
       const c = colCode >= 0 ? String(rows[r][colCode] || '').trim() : '';
       if (c === lessonCode) {
@@ -2131,22 +2140,39 @@ function uploadLessonAudio_(ss, payload, now) {
       const st = colStatus >= 0 ? String(rows[r][colStatus] || '').trim().toLowerCase() : '';
       const aDone = colAudio >= 0 ? toBool_(rows[r][colAudio]) : false;
       const existingUrl = String(rows[r][colAudioUrl] || '').trim();
-      if ((st === 'done' || st === 'passed' || aDone) && existingUrl) {
+      if ((st === 'done' || st === 'passed' || aDone) && existingUrl && !openMissedCodes[c]) {
         doneByFile[existingUrl] = true;
       }
     }
   }
 
+  const props = PropertiesService.getScriptProperties();
+  let checkedAt = {};
+  try {
+    const parsed = JSON.parse(props.getProperty('AUDIO_CHECKED_AT') || '{}');
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) checkedAt = parsed;
+  } catch (_) {}
+
+  const nowMs = now ? now.getTime() : Date.now();
+  Object.keys(doneByFile).forEach(function (u) {
+    if (!checkedAt[u]) checkedAt[u] = nowMs;
+  });
+  Object.keys(checkedAt).forEach(function (u) {
+    if (!doneByFile[u]) delete checkedAt[u];
+  });
+
   let prunedCount = 0;
-  const cutoffMs = (now ? now.getTime() : Date.now()) - 7 * 86400000;
   const files = folder.getFiles();
   while (files.hasNext()) {
     const f = files.next();
-    if (f.getUrl() !== audioUrl && doneByFile[f.getUrl()] && f.getDateCreated().getTime() < cutoffMs) {
+    const u = f.getUrl();
+    if (u !== audioUrl && doneByFile[u] && checkedAt[u] && (nowMs - Number(checkedAt[u])) >= 14 * 86400000) {
       f.setTrashed(true);
+      delete checkedAt[u];
       prunedCount++;
     }
   }
+  props.setProperty('AUDIO_CHECKED_AT', JSON.stringify(checkedAt));
   return { audioUrl: audioUrl, prunedCount: prunedCount };
 }
 
