@@ -1276,13 +1276,13 @@ function updateStreakGoals_(ss, opts) {
         let freezes = getFreezes_();
         let next = 1;
 
-        if (gap <= 1 || !lastIso) {
+        if (gap <= 3 || !lastIso) {
           next = current + 1;
           if (next > 0 && next % 7 === 0 && freezes < 3) {
             freezes = setFreezes_(freezes + 1);
           }
-        } else if (gap === 2 && freezes > 0) {
-          // Missed 1 day: consume 1 freeze to save and advance the streak
+        } else if (gap === 4 && freezes > 0) {
+          // 1 day past the 3-day grace window: consume 1 freeze to save and advance the streak
           freezes = setFreezes_(freezes - 1);
           next = current + 1;
         }

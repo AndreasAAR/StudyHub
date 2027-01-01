@@ -696,10 +696,10 @@ test('[B-Finisher] Exam Gate pulls Exam_Queue + Open MISSED_BANK: questions and 
   assert.equal(res.quizQuestions[1].id, 'q3'); // Open second
 });
 
-test('streak freeze preserves streak on 1 missed day and toggle_duolingo updates Duolingo', () => {
+test('3-day grace keeps streak free on gap <= 3, freeze saves gap === 4, and toggle_duolingo updates Duolingo', () => {
   const sheets = defaultSheets();
-  // Last study date was 2026-12-15, today mock is 2026-12-17 (gap = 2 days -> 1 missed day)
-  sheets['Streak_Goals:']._rows[1][2] = '2026-12-15';
+  // Last study date was 2026-12-13, today mock is 2026-12-17 (gap = 4 days -> 1 day past 3-day grace)
+  sheets['Streak_Goals:']._rows[1][2] = '2026-12-13';
   const props = { STUDYHUB_TOKEN: 'secret-test-token', STUDY_FREEZES: '2' };
   const ctx = loadCodeGs(sheets, props);
 
@@ -718,6 +718,26 @@ test('streak freeze preserves streak on 1 missed day and toggle_duolingo updates
   );
   assert.equal(passRes.habits.studyStreak, 5);
   assert.equal(passRes.habits.freezes, 1);
+
+  // Gap = 3 days (2026-12-14 -> 2026-12-17) keeps streak alive with 0 freezes burned
+  const sheetsGrace = defaultSheets();
+  sheetsGrace['Streak_Goals:']._rows[1][2] = '2026-12-14';
+  const ctxGrace = loadCodeGs(sheetsGrace, { STUDYHUB_TOKEN: 'secret-test-token', STUDY_FREEZES: '2' });
+  const graceRes = JSON.parse(
+    ctxGrace.doPost({
+      postData: {
+        contents: JSON.stringify({
+          token: 'secret-test-token',
+          lessonCode: '[B-Ch.2]',
+          rowIndex: 3,
+          scorePct: 100,
+          answers: [{ question_id: 'q2', score: 1 }],
+        }),
+      },
+    }).getContent()
+  );
+  assert.equal(graceRes.habits.studyStreak, 5);
+  assert.equal(graceRes.habits.freezes, 2);
 
   const duoRes = JSON.parse(
     ctx.doPost({
