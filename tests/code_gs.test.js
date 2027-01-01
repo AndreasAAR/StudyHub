@@ -123,11 +123,17 @@ function loadCodeGs(sheetsMap, scriptProps = { STUDYHUB_TOKEN: 'secret-test-toke
                 _trashed: false,
                 setSharing() {},
                 getUrl() { return f._url; },
+                getName() { return f._name; },
                 getDateCreated() { return f._created; },
                 setTrashed(v) { f._trashed = Boolean(v); },
               };
               files.push(f);
               return f;
+            },
+            getFilesByName(targetName) {
+              const matched = files.filter((x) => x._name === targetName && !x._trashed);
+              let i = 0;
+              return { hasNext: () => i < matched.length, next: () => matched[i++] };
             },
             getFiles() {
               let i = 0;
@@ -1667,8 +1673,10 @@ test('upload_lesson_audio saves MP3 to Drive, keeps audio for open misses, and p
   }).getContent());
 
   assert.equal(up1.ok, true);
-  assert.match(up1.audioUrl, /^https:\/\/drive\.google\.com\/file\/d\/audio_1\/view$/);
+  assert.match(up1.audioUrl, /^https:\/\/drive\.google\.com\/file\/d\/audio_2\/view$/);
   assert.equal(up1.studySnapshot.currentLesson.audioUrl, up1.audioUrl);
+  const audioFolder = ctx.DriveApp.getFoldersByName('StudyHub_Audio').next();
+  assert.equal(audioFolder.getFilesByName('_README_MANIFEST.md').hasNext(), true);
 
   const getRes = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
   assert.equal(getRes.currentLesson.audioUrl, up1.audioUrl);

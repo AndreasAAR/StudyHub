@@ -2103,6 +2103,21 @@ function uploadLessonAudio_(ss, payload, now) {
 
   const folderIter = DriveApp.getFoldersByName('StudyHub_Audio');
   const folder = folderIter.hasNext() ? folderIter.next() : DriveApp.createFolder('StudyHub_Audio');
+  if (!folder.getFilesByName('_README_MANIFEST.md').hasNext()) {
+    const manifestText = [
+      '# StudyHub_Audio — Folder Manifest',
+      '',
+      '- **Purpose:** Auto-generated ~20-minute 2-host (`Ava` + `Andrew`) study podcasts for StudyHub lessons.',
+      '- **Managed by:** StudyHub (`Code.gs` → `uploadLessonAudio_` & `scripts/generate_podcast_audio.py`).',
+      '- **Source of Truth:** `Daily Routines Streaks` Google Sheet (`Sprint_Lessons_Log` → `Audio_URL`).',
+      '- **TTL / Retention Policy:**',
+      '  - `Pending` / in-progress lessons: kept indefinitely.',
+      '  - Lessons with `Open` / `Exam_Queue` `MISSED_BANK:` items: kept until misses are `Resolved`.',
+      '  - Checked off (`Done` / `Passed` / `audio_done`) with zero open misses: auto-trashed **14 days** after checkoff.',
+      '- **Agent Guidance:** Do not delete active lesson MP3s; only orphaned `.mp3` files not referenced in `Audio_URL` are safe to prune.',
+    ].join('\n');
+    folder.createFile(Utilities.newBlob(manifestText, 'text/markdown', '_README_MANIFEST.md'));
+  }
   const blob = Utilities.newBlob(Utilities.base64Decode(b64), 'audio/mpeg', fileName);
   const file = folder.createFile(blob);
   try {
