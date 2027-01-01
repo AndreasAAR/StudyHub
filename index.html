@@ -1195,6 +1195,10 @@
           Open NotebookLM ↗
         </a>
 
+        <a class="btn btn-primary hidden" id="lessonAudioBtn" href="#" target="_blank" rel="noopener noreferrer">
+          🎧 Listen (20m Podcast) ↗
+        </a>
+
         <label class="checkbox-row" for="audioDoneCheckbox">
           <input type="checkbox" id="audioDoneCheckbox" />
           <span>
@@ -2020,6 +2024,7 @@
         bookTitle: document.getElementById('bookTitle'),
         chapterHeading: document.getElementById('chapterHeading'),
         notebookLmBtn: document.getElementById('notebookLmBtn'),
+        lessonAudioBtn: document.getElementById('lessonAudioBtn'),
         audioDoneCheckbox: document.getElementById('audioDoneCheckbox'),
         audioDoneLabel: document.getElementById('audioDoneLabel'),
         remediationBox: document.getElementById('remediationBox'),
@@ -5007,6 +5012,11 @@
         }
 
         el.notebookLmBtn.href = (lesson && lesson.notebookUrl) || d.notebookUrl || 'https://notebooklm.google.com/';
+        if (el.lessonAudioBtn) {
+          const aUrl = (lesson && lesson.audioUrl) || '';
+          el.lessonAudioBtn.href = aUrl || '#';
+          el.lessonAudioBtn.classList.toggle('hidden', !aUrl);
+        }
         el.audioDoneCheckbox.checked = state.audioDone;
 
         const qList = activeQuestions();

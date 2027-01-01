@@ -241,6 +241,17 @@ function dispatchPost_(ss, payload, now, todayIso) {
     };
   }
 
+  if (payload.action === 'upload_lesson_audio') {
+    const audioRes = uploadLessonAudio_(ss, payload, now);
+    return {
+      ok: true,
+      audioUrl: audioRes.audioUrl,
+      prunedCount: audioRes.prunedCount,
+      studySnapshot: buildStudySnapshot_(ss),
+      savedAt: now.toISOString(),
+    };
+  }
+
   if (payload.action === 'queue_missed_bank_push') {
     const gemini = readGeminiStandardStudy_(ss);
     const activeArc = normalizeActiveArc_(gemini.Active_Study_Arc);
@@ -521,6 +532,7 @@ function readSprintLessons_(ss, activeArc) {
   const colSticking = findCol_(headers, ['sticking_point', 'sticking point']);
   const colRemediationUrl = findCol_(headers, ['remediation_url', 'resource_url', 'external_resource']);
   const colNotebookUrl = findCol_(headers, ['notebooklm_url', 'notebook_url', 'notebooklm']);
+  const colAudioUrl = findCol_(headers, ['audio_url', 'audio url', 'audio_link', 'podcast_url']);
 
   const missedBankItems = [];
   const missedBankQuestions = [];
@@ -661,6 +673,7 @@ function readSprintLessons_(ss, activeArc) {
       sticking_point: stickingTag,
       remediationUrl: colRemediationUrl >= 0 ? String(r[colRemediationUrl] || '').trim() : '',
       notebookUrl: colNotebookUrl >= 0 ? String(r[colNotebookUrl] || '').trim() : '',
+      audioUrl: colAudioUrl >= 0 ? String(r[colAudioUrl] || '').trim() : '',
       feedback: colFeedback >= 0 ? String(r[colFeedback] || '') : '',
       isDayB: false,
       isLocked: isLocked,
@@ -698,6 +711,7 @@ function readSprintLessons_(ss, activeArc) {
           isExamGate: lessonObj.isExamGate,
           remediationUrl: lessonObj.remediationUrl,
           notebookUrl: lessonObj.notebookUrl,
+          audioUrl: lessonObj.audioUrl,
           quizQuestions: parseQuizQuestions_(lessonObj.rawQuiz, lessonObj.rawAnswers),
         };
         if (isLocked) lockedPendingLessons.push(pendingItem);
@@ -1821,6 +1835,7 @@ function readShortPrimers_(ss, gemini) {
       const colSummary = findCol_(headers, ['summary', 'primer_summary', 'notes']);
       const colMaterial = findCol_(headers, ['study_material', 'study material', 'theory', 'guide']);
       const colNotebookUrl = findCol_(headers, ['notebooklm_url', 'notebook_url', 'notebooklm']);
+  const colAudioUrl = findCol_(headers, ['audio_url', 'audio url', 'audio_link', 'podcast_url']);
 
       for (let i = 1; i < rows.length; i++) {
         const r = rows[i];
@@ -2077,6 +2092,62 @@ function maybeGenerateMissingLesson_(ss, snap) {
       message: 'Gemini fallback failed (' + (err && err.message ? err.message : String(err)) + ') — using manual fallback.',
     };
   }
+}
+
+function uploadLessonAudio_(ss, payload, now) {
+  const b64 = String(payload.audioBase64 || '').trim();
+  const lessonCode = String(payload.lessonCode || '').trim();
+  const fileName = String(payload.fileName || (lessonCode.replace(/[^A-Za-z0-9._-]+/g, '_') + '.mp3')).trim();
+  if (!b64) throw new Error('Missing audioBase64');
+  if (!lessonCode) throw new Error('Missing lessonCode');
+
+  const folderIter = DriveApp.getFoldersByName('StudyHub_Audio');
+  const folder = folderIter.hasNext() ? folderIter.next() : DriveApp.createFolder('StudyHub_Audio');
+  const blob = Utilities.newBlob(Utilities.base64Decode(b64), 'audio/mpeg', fileName);
+  const file = folder.createFile(blob);
+  try {
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (_) {}
+  const audioUrl = file.getUrl();
+
+  const sheet = getAllowedSheet_(ss, ALLOWED_TABS.SPRINT_LESSONS_LOG);
+  const doneByFile = {};
+  if (sheet) {
+    const rows = sheet.getDataRange().getValues();
+    const headers = rows[0] || [];
+    const colCode = findCol_(headers, ['lesson_code', 'code', 'lesson_id', 'id']);
+    const colStatus = findCol_(headers, ['status', 'state']);
+    const colAudio = findCol_(headers, ['audio_done', 'audio', 'listened']);
+    let colAudioUrl = findCol_(headers, ['audio_url', 'audio url', 'audio_link', 'podcast_url']);
+    if (colAudioUrl < 0) {
+      colAudioUrl = headers.length;
+      sheet.getRange(1, colAudioUrl + 1).setValue('Audio_URL');
+    }
+    for (let r = 1; r < rows.length; r++) {
+      const c = colCode >= 0 ? String(rows[r][colCode] || '').trim() : '';
+      if (c === lessonCode) {
+        sheet.getRange(r + 1, colAudioUrl + 1).setValue(audioUrl);
+      }
+      const st = colStatus >= 0 ? String(rows[r][colStatus] || '').trim().toLowerCase() : '';
+      const aDone = colAudio >= 0 ? toBool_(rows[r][colAudio]) : false;
+      const existingUrl = String(rows[r][colAudioUrl] || '').trim();
+      if ((st === 'done' || st === 'passed' || aDone) && existingUrl) {
+        doneByFile[existingUrl] = true;
+      }
+    }
+  }
+
+  let prunedCount = 0;
+  const cutoffMs = (now ? now.getTime() : Date.now()) - 7 * 86400000;
+  const files = folder.getFiles();
+  while (files.hasNext()) {
+    const f = files.next();
+    if (f.getUrl() !== audioUrl && doneByFile[f.getUrl()] && f.getDateCreated().getTime() < cutoffMs) {
+      f.setTrashed(true);
+      prunedCount++;
+    }
+  }
+  return { audioUrl: audioUrl, prunedCount: prunedCount };
 }
 
 function upsertStudyContent_(ss, payload, todayIso) {
@@ -2886,8 +2957,8 @@ function updateWorkoutSession_(ss, payload, now) {
       logSheet.getRange(targetRow, 4).setValue(String(payload.notes || ''));
     }
 
-    // If editing a session from the current week, also sync updated reps/weights to Workout_Plan
-    if (targetWeek === currentWeekKey_(now)) {
+    // If editing a session from the current week (or the latest logged session, e.g. Sunday->Monday rest-day finishers), also sync updated reps/weights to Workout_Plan
+    if (targetWeek === currentWeekKey_(now) || targetRow === rows.length) {
       const planSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_PLAN);
       const planRows = planSheet ? planSheet.getDataRange().getValues() : [];
       exercises.forEach(function (ex) {
@@ -2958,11 +3029,73 @@ function undoWorkoutSession_(ss, payload, now) {
     ? payload.slotIndex
     : (weekRowIndices.length - 1);
   const targetRow = weekRowIndices[slotIdx];
+  const removedTs = rows[targetRow - 1] ? rows[targetRow - 1][0] : '';
+  const removedTsIso = isDate_(removedTs) ? removedTs.toISOString() : String(removedTs || '').trim();
+  const removedDay = rows[targetRow - 1] ? String(rows[targetRow - 1][1] || '').trim().toUpperCase() : '';
+
   if (typeof logSheet.deleteRow === 'function') {
     logSheet.deleteRow(targetRow);
   } else {
     logSheet.getRange(targetRow, 1).setValue('');
     logSheet.getRange(targetRow, 2).setValue('');
+  }
+
+  // Clean up matching Workout_History rows logged at the same timestamp (prevents stale deltas after accidental syncs)
+  const histSheet = getAllowedSheet_(ss, ALLOWED_TABS.WORKOUT_HISTORY);
+  if (histSheet && removedTsIso) {
+    const hRows = histSheet.getDataRange().getValues();
+    for (let i = hRows.length - 1; i >= 1; i--) {
+      const hTs = hRows[i][0];
+      const hTsIso = isDate_(hTs) ? hTs.toISOString() : String(hTs || '').trim();
+      const hDay = String(hRows[i][2] || '').trim().toUpperCase();
+      if (hTsIso === removedTsIso && (!removedDay || hDay === removedDay)) {
+        if (typeof histSheet.deleteRow === 'function') {
+          histSheet.deleteRow(i + 1);
+        } else {
+          histSheet.getRange(i + 1, 1).setValue('');
+          histSheet.getRange(i + 1, 4).setValue('');
+        }
+      }
+    }
+  }
+
+  // Reconcile WORKOUT_LAST_DATE and weekly freeze/streak properties when undoing in the current week
+  const props = PropertiesService.getScriptProperties();
+  const remainingRows = logSheet.getDataRange().getValues();
+  const tz = Session.getScriptTimeZone();
+  let latestIso = '';
+  let remainingInTargetWeek = 0;
+  for (let i = 1; i < remainingRows.length; i++) {
+    const ts = remainingRows[i][0];
+    const dStr = String(remainingRows[i][1] || '').trim().toUpperCase();
+    if (!ts || (dStr !== 'A' && dStr !== 'B')) continue;
+    const dt = isDate_(ts) ? ts : new Date(String(ts));
+    if (!isFinite(dt.getTime())) continue;
+    const iso = Utilities.formatDate(dt, tz, 'yyyy-MM-dd');
+    if (!latestIso || iso > latestIso) latestIso = iso;
+    if (currentWeekKey_(dt) === targetWeek) remainingInTargetWeek++;
+  }
+  if (latestIso) props.setProperty('WORKOUT_LAST_DATE', latestIso);
+  else props.deleteProperty('WORKOUT_LAST_DATE');
+
+  if (targetWeek === currentWeekKey_(now)) {
+    const awardWeek = props.getProperty('WORKOUT_FREEZE_AWARD_WEEK') || '';
+    if (awardWeek === targetWeek) {
+      const alreadyAwarded = Number(props.getProperty('WORKOUT_FREEZE_AWARD_COUNT')) || 0;
+      const expectedAward = remainingInTargetWeek >= 4 ? 2 : (remainingInTargetWeek === 3 ? 1 : 0);
+      if (alreadyAwarded > expectedAward) {
+        const rawF = props.getProperty('WORKOUT_FREEZES');
+        const curF = (rawF === null || rawF === '') ? 2 : Math.max(0, Math.min(3, Number(rawF) || 0));
+        const nextF = Math.max(0, curF - (alreadyAwarded - expectedAward));
+        props.setProperty('WORKOUT_FREEZES', String(nextF));
+        props.setProperty('WORKOUT_FREEZE_AWARD_COUNT', String(expectedAward));
+      }
+    }
+    if (remainingInTargetWeek < 2 && props.getProperty('WORKOUT_LAST_WEEK') === targetWeek) {
+      const curStreak = Math.max(0, (Number(props.getProperty('WORKOUT_STREAK')) || 0) - 1);
+      props.setProperty('WORKOUT_STREAK', String(curStreak));
+      props.deleteProperty('WORKOUT_LAST_WEEK');
+    }
   }
   return readWorkoutState_(ss);
 }

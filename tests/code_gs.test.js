@@ -29,6 +29,11 @@ function createMockSheet(initialRows) {
     appendRow(newRow) {
       rows.push(newRow.slice());
     },
+    deleteRow(row1Based) {
+      if (row1Based >= 1 && row1Based <= rows.length) {
+        rows.splice(row1Based - 1, 1);
+      }
+    },
   };
 }
 
@@ -87,7 +92,53 @@ function loadCodeGs(sheetsMap, scriptProps = { STUDYHUB_TOKEN: 'secret-test-toke
       formatDate(_d, _tz, fmt) {
         return fmt && fmt.indexOf('W') !== -1 ? '2026-W51' : '2026-12-17';
       },
+      base64Decode(str) {
+        return Buffer.from(String(str || ''), 'base64');
+      },
+      newBlob(bytes, mime, name) {
+        return { bytes, mime, name };
+      },
     },
+    DriveApp: (() => {
+      const folders = {};
+      let fileSeq = 0;
+      return {
+        Access: { ANYONE_WITH_LINK: 'ANYONE_WITH_LINK' },
+        Permission: { VIEW: 'VIEW' },
+        getFoldersByName(name) {
+          const arr = folders[name] ? [folders[name]] : [];
+          let i = 0;
+          return { hasNext: () => i < arr.length, next: () => arr[i++] };
+        },
+        createFolder(name) {
+          const files = [];
+          const folder = {
+            _files: files,
+            createFile(blob) {
+              fileSeq++;
+              const f = {
+                _url: 'https://drive.google.com/file/d/audio_' + fileSeq + '/view',
+                _name: blob.name,
+                _created: new Date(),
+                _trashed: false,
+                setSharing() {},
+                getUrl() { return f._url; },
+                getDateCreated() { return f._created; },
+                setTrashed(v) { f._trashed = Boolean(v); },
+              };
+              files.push(f);
+              return f;
+            },
+            getFiles() {
+              let i = 0;
+              return { hasNext: () => i < files.length, next: () => files[i++] };
+            },
+          };
+          folders[name] = folder;
+          return folder;
+        },
+      };
+    })(),
     Session: {
       getScriptTimeZone() {
         return 'Europe/Stockholm';
@@ -1497,4 +1548,127 @@ test('workout tracks lastLoggedReps, 3-session stall deloadSuggested, and deload
   assert.equal(finRes.ok, true);
   const logRows = sheets.Workout_Log._rows;
   assert.match(logRows[logRows.length - 1][3], /Deload \(2 sets\)/);
+});
+
+test('undo_workout_day cleans matching Workout_History rows and reconciles lastDate/streak/freezes; rest-day finisher edit updates latest row plan across weeks', () => {
+  const sheets = defaultSheets();
+  sheets.Workout_Plan = createMockSheet([
+    ['Day', 'Order', 'Exercise', 'Sets', 'Reps', 'Weight_kg', 'Step_kg', 'Notes'],
+    ['A', 1, 'RDL', 3, 10, 50, 2, ''],
+    ['A', 2, 'OHP', 3, 10, 20, 1, ''],
+    ['A', 3, 'Squat', 3, 10, 40, 2, ''],
+    ['A', 4, 'Pulldown', 3, 10, 45, 2, ''],
+    ['A', 5, 'Side Hip Dip', 3, 12, 0, 1, ''],
+    ['A', 6, 'Bent Fly', 3, 12, 6, 1, ''],
+  ]);
+  // Seed a prior-week (2026-W50) partial session where last 2 exercises were left undone
+  const priorExercises = [
+    { rowIndex: 2, exercise: 'RDL', sets: 3, reps: 10, weightKg: 50, done: true },
+    { rowIndex: 3, exercise: 'OHP', sets: 3, reps: 10, weightKg: 20, done: true },
+    { rowIndex: 4, exercise: 'Squat', sets: 3, reps: 10, weightKg: 40, done: true },
+    { rowIndex: 5, exercise: 'Pulldown', sets: 3, reps: 10, weightKg: 45, done: true },
+    { rowIndex: 6, exercise: 'Side Hip Dip', sets: 3, reps: 12, weightKg: 0, done: false },
+    { rowIndex: 7, exercise: 'Bent Fly', sets: 3, reps: 12, weightKg: 6, done: false },
+  ];
+  sheets.Workout_Log = createMockSheet([
+    ['Timestamp', 'Day', 'Exercises_JSON', 'Notes'],
+    ['2026-12-13T10:00:00.000Z', 'A', JSON.stringify(priorExercises), ''],
+  ]);
+  sheets.Workout_History = createMockSheet([
+    ['Timestamp', 'Week', 'Day', 'Exercise', 'Sets_Done', 'Reps', 'Weight_kg', 'Delta_kg'],
+  ]);
+
+  const props = { STUDYHUB_TOKEN: 'secret-test-token', WORKOUT_FREEZES: '2', WORKOUT_STREAK: '3' };
+  const ctx = loadCodeGs(sheets, props);
+  ctx.Utilities.formatDate = (d) => {
+    const dt = d instanceof Date ? d : new Date(d);
+    return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+  };
+
+  // Finish the last 2 exercises on the prior-week latest row (cross-week Sunday->Monday rest-day finisher edit)
+  const completedFinishers = priorExercises.map((ex, i) => (
+    i >= 4 ? Object.assign({}, ex, { reps: 13, weightKg: i === 5 ? 7 : 0, done: true }) : ex
+  ));
+  const finEdit = JSON.parse(ctx.doPost({
+    postData: {
+      contents: JSON.stringify({
+        token: 'secret-test-token',
+        action: 'update_workout_session',
+        weekKey: '2026-W50',
+        slotIndex: 0,
+        logRowIndex: 2,
+        day: 'A',
+        exercises: completedFinishers,
+      }),
+    },
+  }).getContent());
+  assert.equal(finEdit.ok, true);
+  // Latest row edit syncs updated reps/kg to Workout_Plan without changing lastDate!
+  assert.equal(sheets.Workout_Plan._rows[5][4], 13);
+  assert.equal(sheets.Workout_Plan._rows[6][5], 7);
+  assert.equal(finEdit.workout.lastDate, '2026-12-13');
+
+  // Now simulate accidental double-sync today in current week -> undo both -> Workout_History & props cleanly roll back
+  const curWk = finEdit.workout.currentWeekKey;
+  const sync1 = JSON.parse(ctx.doPost({
+    postData: {
+      contents: JSON.stringify({
+        token: 'secret-test-token',
+        action: 'finish_workout',
+        day: 'B',
+        exercises: [{ rowIndex: 2, exercise: 'RDL', sets: 3, reps: 10, weightKg: 50, done: true }],
+      }),
+    },
+  }).getContent());
+  const sync2 = JSON.parse(ctx.doPost({
+    postData: {
+      contents: JSON.stringify({
+        token: 'secret-test-token',
+        action: 'finish_workout',
+        day: 'A',
+        exercises: [{ rowIndex: 2, exercise: 'RDL', sets: 3, reps: 10, weightKg: 50, done: true }],
+      }),
+    },
+  }).getContent());
+  assert.equal(sync1.ok, true);
+  assert.equal(sync2.workout.sessionsThisWeek, 2);
+  assert.equal(sheets.Workout_History._rows.length, 3); // header + 2 logged entries
+  assert.equal(props.WORKOUT_STREAK, '4');
+
+  // Undo both mistaken syncs from highest slot index down to 0
+  const undo2 = JSON.parse(ctx.doPost({
+    postData: { contents: JSON.stringify({ token: 'secret-test-token', action: 'undo_workout_day', weekKey: curWk, slotIndex: 1 }) },
+  }).getContent());
+  const undo1 = JSON.parse(ctx.doPost({
+    postData: { contents: JSON.stringify({ token: 'secret-test-token', action: 'undo_workout_day', weekKey: curWk, slotIndex: 0 }) },
+  }).getContent());
+  assert.equal(undo2.ok, true);
+  assert.equal(undo1.workout.sessionsThisWeek, 0);
+  assert.equal(undo1.workout.lastDate, '2026-12-13');
+  assert.equal(props.WORKOUT_LAST_DATE, '2026-12-13');
+  assert.equal(props.WORKOUT_STREAK, '3');
+  assert.equal(sheets.Workout_History._rows.length, 1); // accidental history rows cleaned up
+});
+
+test('upload_lesson_audio saves MP3 to Drive, writes Audio_URL, and returns audioUrl in doGet', () => {
+  const sheets = defaultSheets();
+  const ctx = loadCodeGs(sheets, { STUDYHUB_TOKEN: 'secret-test-token' });
+  const upRes = JSON.parse(ctx.doPost({
+    postData: {
+      contents: JSON.stringify({
+        token: 'secret-test-token',
+        action: 'upload_lesson_audio',
+        lessonCode: '[B-Ch.2]',
+        fileName: 'B_Ch_2.mp3',
+        audioBase64: Buffer.from('fake-mp3-bytes').toString('base64'),
+      }),
+    },
+  }).getContent());
+
+  assert.equal(upRes.ok, true);
+  assert.match(upRes.audioUrl, /^https:\/\/drive\.google\.com\/file\/d\/audio_1\/view$/);
+  assert.equal(upRes.studySnapshot.currentLesson.audioUrl, upRes.audioUrl);
+
+  const getRes = JSON.parse(ctx.doGet({ parameter: { token: 'secret-test-token' } }).getContent());
+  assert.equal(getRes.currentLesson.audioUrl, upRes.audioUrl);
 });
