@@ -34,12 +34,13 @@ StudyHub is strictly a **personal learning & workout app for concepts, books, an
    - Context Engineering & Data Contracts (semantic layers, `dbt` contracts/freshness tests, PR review of AI-generated SQL).
    - Apache Iceberg internals (snapshots, compaction, REST catalog / Lakekeeper, schema evolution).
    - OpenShift / Kubernetes for DE (pods, jobs/CronJobs, RBAC, ConfigMaps/Secrets, debugging).
-3. **Upcoming Dense Books (broken down with Plain-English Foundation + Worked Examples + Quizzes):**
-   - *Fundamentals of Data Engineering* (Joe Reis & Matt Housley)
-   - *Data Engineering Design Patterns* (Bartosz Konieczny)
-   - *The Data Warehouse Toolkit* (Ralph Kimball — Dimensional Modeling)
-   - *Software Design Patterns* (core architectural & OOP/system patterns)
-   - *O'Reilly Semantic Engineering / Semantic Layer* book
+3. **Ranked Upcoming Books (3-Day Chapter Split `[B-Ch.N.1]` → `.2` → `.3`, ~30–35 min/day, 3–4 questions/day):**
+   1. *Fundamentals of Data Engineering* (Joe Reis & Matt Housley) — highest-ROI end-to-end DE lifecycle vocabulary.
+   2. *The Data Warehouse Toolkit* (Ralph Kimball) — core dimensional modeling, grain & SCD chapters (interview staple; skip repetitive industry chapters).
+   3. *Data Engineering Design Patterns* (Bartosz Konieczny) — idempotency, backfilling, DLQs, schema evolution, batch/streaming patterns.
+   4. *Software Design Patterns* (Python-idiomatic, e.g., *Architecture Patterns with Python*) — interfaces, adapters, DI & testable pipelines.
+   5. *O'Reilly Semantic Engineering / Semantic Layer* book — ties Kimball metrics, `dbt`/MetricFlow & NL-to-SQL grounding together.
+   - **Cadence:** News (`1–2×/wk`, yellow/green tab) & Khan (`1–2×/wk` checkoff) stay flexible; Project Sprints (`[BP-D.*]`/`[TP-D.*]`) run in 60–90 min weekend or between-arc blocks.
 4. **Certifications (Sequential, Focused Blocks):**
    - *Now (light pass):* DeepLearning.AI Agentic AI (focus on harness/eval patterns).
    - *Dedicated 1-month sprint later:* **dbt Analytics Engineering Certification** (proctored).
